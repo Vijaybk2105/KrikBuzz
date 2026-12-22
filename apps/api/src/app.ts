@@ -8,6 +8,9 @@ import { logger } from './config/logger.js';
 import { healthRouter } from './routes/health.js';
 import { authRouter } from './routes/auth.js';
 import { matchesRouter } from './routes/matches.js';
+import { predictionsRouter } from './routes/predictions.js';
+import { chatRouter } from './routes/chat.js';
+import { askRouter } from './routes/ask.js';
 import { AppError, errorHandler } from './middleware/errorHandler.js';
 
 export function createApp() {
@@ -47,6 +50,9 @@ export function createApp() {
   app.use('/api/health', healthRouter);
   app.use('/api/auth', authLimiter, authRouter);
   app.use('/api/matches', matchesRouter);
+  app.use('/api/matches', predictionsRouter);
+  app.use('/api/matches', chatRouter);
+  app.use('/api/matches', askRouter);
 
   app.use((_req, _res, next) => {
     next(new AppError(404, 'NOT_FOUND', 'Route not found'));

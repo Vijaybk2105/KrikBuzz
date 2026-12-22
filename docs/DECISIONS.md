@@ -51,3 +51,28 @@
    - *Answer*: So the simulator, restart recovery, analytics, and the 1,000-game property test all execute the exact same state transition logic deterministically.
 3. **What happens if a DB write fails mid-tick?**
    - *Answer*: The transaction rolls back, `this.state` and `this.deliveryIndex` are not advanced, and nothing is published to `eventBus`. The next tick retries the same delivery.
+
+## Phase 3: Predictions, Leaderboard, Chat, Moderation & Ask the Match
+
+### What Was Built
+- **`AiService`** (`apps/api/src/services/ai.ts`): Centralized Gemini REST client with 4s timeout, 1 retry on 5xx, 429 circuit breaker (60s), RPM/RPD budgets, and priority reservation for moderation and Ask.
+- **Predictions & Leaderboard** (`apps/api/src/routes/predictions.ts`, `packages/shared/src/predictions.ts`): `POST /api/matches/:id/predictions` using `SELECT ... FOR SHARE` on `OPEN` `over_windows`, `GET /api/matches/:id/leaderboard`, and `GET /api/matches/:id/predictions/me`.
+- **Chat & Moderation** (`apps/api/src/routes/chat.ts`, `apps/api/src/services/moderation.ts`): Local EN + HI transliterated abuse filter with Gemini fallback (2s timeout), 5 msgs / 10s rate limit (`429` + `Retry-After`), and `422` on abusive messages.
+- **Ask the Match** (`apps/api/src/routes/ask.ts`): Deterministic intent router for common match queries + grounded Gemini fallback with refusal when unanswerable.
+
+### Why & Alternatives Rejected
+- **`SELECT ... FOR SHARE` on `over_windows`**: Prevents a prediction from succeeding after the over's first ball locks the window, while allowing multiple fans to predict concurrently.
+- **Deterministic intent router before Gemini in Ask**: Guarantees instant, 100% accurate answers for common stats even when Gemini is rate-limited or disabled.
+
+### Key Files
+- `apps/api/src/services/ai.ts` & `apps/api/src/services/moderation.ts`
+- `apps/api/src/routes/predictions.ts`, `apps/api/src/routes/chat.ts`, `apps/api/src/routes/ask.ts`
+- `packages/shared/src/predictions.ts`
+
+### Likely Interview Questions
+1. **How do you prevent race conditions when a fan submits a prediction right as the first ball of the over is bowled?**
+   - *Answer*: The prediction transaction acquires `SELECT ... FOR SHARE` on the `OPEN` `over_windows` row, while the simulator's tick transaction updates that row to `LOCKED`. PostgreSQL serializes the lock acquisition so a submit racing the first ball never commits after the ball locks it.
+2. **How does `AiService` protect the app if Gemini hits 429 or goes down?**
+   - *Answer*: A 60-second circuit breaker opens on 429, RPM/RPD budgets reserve capacity for moderation/Ask, and every feature has a deterministic fallback (template commentary, local moderation filter, intent router/refusal).
+3. **Why does chat moderation run a local filter before Gemini?**
+   - *Answer*: It blocks obvious abuse in <1ms with zero API quota cost, and provides a reliable fallback when Gemini is unavailable.

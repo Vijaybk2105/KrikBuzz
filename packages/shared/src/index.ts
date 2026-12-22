@@ -118,3 +118,4 @@ export const SimulateActionSchema = z.object({
 
 export * from './scoring.js';
 export * from './prng.js';
+export * from './predictions.js';
