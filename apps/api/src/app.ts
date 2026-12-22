@@ -1,0 +1,56 @@
+import express from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import rateLimit from 'express-rate-limit';
+import { pinoHttp } from 'pino-http';
+import { env } from './config/env.js';
+import { logger } from './config/logger.js';
+import { healthRouter } from './routes/health.js';
+import { authRouter } from './routes/auth.js';
+import { AppError, errorHandler } from './middleware/errorHandler.js';
+
+export function createApp() {
+  const app = express();
+
+  app.set('trust proxy', 1);
+
+  app.use(helmet());
+  app.use(
+    cors({
+      origin: (origin, callback) => {
+        if (!origin || env.webOriginsList.includes(origin)) {
+          callback(null, true);
+        } else {
+          callback(new AppError(403, 'CORS_FORBIDDEN', 'Origin not allowed'));
+        }
+      },
+      credentials: true,
+    }),
+  );
+
+  app.use(express.json({ limit: '10kb' }));
+  app.use(pinoHttp({ logger }));
+
+  const authLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    max: 60,
+    standardHeaders: true,
+    legacyHeaders: false,
+    handler: (_req, res) => {
+      res.status(429).json({
+        error: { code: 'RATE_LIMITED', message: 'Too many requests, please try again later' },
+      });
+    },
+  });
+
+  app.use('/api/health', healthRouter);
+  app.use('/api/auth', authLimiter, authRouter);
+
+  app.use((_req, _res, next) => {
+    next(new AppError(404, 'NOT_FOUND', 'Route not found'));
+  });
+
+  app.use(errorHandler);
+
+  return app;
+}

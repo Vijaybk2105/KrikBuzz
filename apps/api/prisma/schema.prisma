@@ -1,0 +1,226 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  FAN
+  ADMIN
+}
+
+enum PlayerRole {
+  BATTER
+  BOWLER
+  ALL_ROUNDER
+  WICKET_KEEPER
+}
+
+enum OverWindowStatus {
+  OPEN
+  LOCKED
+  SCORED
+  VOID
+}
+
+enum CommentarySource {
+  TEMPLATE
+  AI
+}
+
+enum InsightType {
+  OVER_SUMMARY
+  TURNING_POINT
+}
+
+model User {
+  id           String        @id @default(uuid()) @db.Uuid
+  email        String        @unique
+  name         String
+  passwordHash String
+  role         Role          @default(FAN)
+  createdAt    DateTime      @default(now()) @db.Timestamptz(6)
+  predictions  Prediction[]
+  chatMessages ChatMessage[]
+
+  @@map("users")
+}
+
+model Team {
+  id             String    @id @default(uuid()) @db.Uuid
+  name           String    @unique
+  shortName      String
+  color          String
+  players        Player[]
+  battingInnings Innings[] @relation("BattingTeam")
+  bowlingInnings Innings[] @relation("BowlingTeam")
+
+  @@map("teams")
+}
+
+model Player {
+  id            String     @id @default(uuid()) @db.Uuid
+  teamId        String     @db.Uuid
+  name          String
+  role          PlayerRole
+  battingRating Int
+  bowlingRating Int
+  team          Team       @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@index([teamId])
+  @@map("players")
+}
+
+model Match {
+  id            String   @id
+  title         String
+  status        String
+  lastSeq       BigInt   @default(0)
+  currentGameId String?  @db.Uuid
+  games         Game[]
+  lease         SimulatorLease?
+
+  @@map("matches")
+}
+
+model Game {
+  id        String    @id @default(uuid()) @db.Uuid
+  matchId   String
+  cycle     Int
+  seed      String
+  status    String
+  result    String?
+  startedAt DateTime  @default(now()) @db.Timestamptz(6)
+  match     Match     @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  innings   Innings[]
+  insights  Insight[]
+
+  @@unique([matchId, cycle])
+  @@map("games")
+}
+
+model Innings {
+  id            String       @id @default(uuid()) @db.Uuid
+  gameId        String       @db.Uuid
+  number        Int
+  battingTeamId String       @db.Uuid
+  bowlingTeamId String       @db.Uuid
+  runs          Int          @default(0)
+  wickets       Int          @default(0)
+  legalBalls    Int          @default(0)
+  target        Int?
+  game          Game         @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  battingTeam   Team         @relation("BattingTeam", fields: [battingTeamId], references: [id])
+  bowlingTeam   Team         @relation("BowlingTeam", fields: [bowlingTeamId], references: [id])
+  deliveries    Delivery[]
+  overWindows   OverWindow[]
+
+  @@unique([gameId, number])
+  @@map("innings")
+}
+
+model Delivery {
+  id                String           @id @default(uuid()) @db.Uuid
+  matchId           String
+  seq               BigInt
+  inningsId         String           @db.Uuid
+  over              Int
+  ball              Int
+  deliveryIndex     Int
+  strikerId         String           @db.Uuid
+  nonStrikerId      String           @db.Uuid
+  bowlerId          String           @db.Uuid
+  batterRuns        Int
+  extraRuns         Int
+  extraType         String?
+  totalRuns         Int
+  isLegal           Boolean
+  isWicket          Boolean
+  dismissalType     String?
+  dismissedPlayerId String?          @db.Uuid
+  fielderId         String?          @db.Uuid
+  isFreeHit         Boolean
+  line              String
+  length            String
+  shot              String
+  region            String
+  commentary        String
+  commentarySource  CommentarySource @default(TEMPLATE)
+  stateAfter        Json
+  createdAt         DateTime         @default(now()) @db.Timestamptz(6)
+  innings           Innings          @relation(fields: [inningsId], references: [id], onDelete: Cascade)
+
+  @@unique([matchId, seq])
+  @@unique([inningsId, over, deliveryIndex])
+  @@index([inningsId, over])
+  @@map("deliveries")
+}
+
+model OverWindow {
+  id          String           @id @default(uuid()) @db.Uuid
+  inningsId   String           @db.Uuid
+  over        Int
+  status      OverWindowStatus @default(OPEN)
+  runs        Int?
+  lockedAt    DateTime?        @db.Timestamptz(6)
+  scoredAt    DateTime?        @db.Timestamptz(6)
+  innings     Innings          @relation(fields: [inningsId], references: [id], onDelete: Cascade)
+  predictions Prediction[]
+
+  @@unique([inningsId, over])
+  @@map("over_windows")
+}
+
+model Prediction {
+  id           String     @id @default(uuid()) @db.Uuid
+  userId       String     @db.Uuid
+  overWindowId String     @db.Uuid
+  matchId      String
+  bucket       String
+  points       Int?
+  createdAt    DateTime   @default(now()) @db.Timestamptz(6)
+  scoredAt     DateTime?  @db.Timestamptz(6)
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  overWindow   OverWindow @relation(fields: [overWindowId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, overWindowId])
+  @@index([matchId, userId])
+  @@map("predictions")
+}
+
+model ChatMessage {
+  id        String   @id @default(uuid()) @db.Uuid
+  matchId   String
+  userId    String   @db.Uuid
+  body      String
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([matchId, createdAt])
+  @@map("chat_messages")
+}
+
+model Insight {
+  id      String      @id @default(uuid()) @db.Uuid
+  matchId String
+  gameId  String      @db.Uuid
+  seq     BigInt
+  type    InsightType
+  facts   Json
+  text    String
+  game    Game        @relation(fields: [gameId], references: [id], onDelete: Cascade)
+
+  @@index([matchId, seq])
+  @@map("insights")
+}
+
+model SimulatorLease {
+  matchId   String   @id
+  holderId  String
+  expiresAt DateTime @db.Timestamptz(6)
+  match     Match    @relation(fields: [matchId], references: [id], onDelete: Cascade)
+
+  @@map("simulator_lease")
+}

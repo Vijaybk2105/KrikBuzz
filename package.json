@@ -1,0 +1,22 @@
+{
+  "name": "krikbuzz-live",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "packages/shared",
+    "apps/api",
+    "apps/web"
+  ],
+  "scripts": {
+    "dev:api": "npm run dev --workspace=apps/api",
+    "dev:web": "npm run dev --workspace=apps/web",
+    "build": "npm run build --workspace=packages/shared && npm run build --workspace=apps/api && npm run build --workspace=apps/web",
+    "test": "vitest run",
+    "smoke": "node scripts/smoke.mjs",
+    "load": "node scripts/load.mjs"
+  },
+  "devDependencies": {
+    "typescript": "5.8.2",
+    "vitest": "3.1.1"
+  }
+}
