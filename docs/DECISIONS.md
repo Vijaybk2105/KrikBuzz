@@ -24,3 +24,30 @@
    - *Answer*: If a user's role is revoked or changed, or if we need immediate enforcement, reading the current user row from the DB ensures stale tokens cannot retain elevated privileges.
 3. **Why does `POST /api/auth/login` return the exact same 401 message for unknown email and wrong password?**
    - *Answer*: To prevent user enumeration attacks where an attacker probes which emails are registered.
+
+## Phase 2: Scoring Reducer, Simulator, REST Balls & WS Replay
+
+### What Was Built
+- **Pure Scoring Reducer** (`packages/shared/src/scoring.ts`): `applyDelivery(state, delivery)` implementing all legal/extra/dismissal/free-hit/strike/innings-end/CRR/RRR/maiden rules, verified by unit tests and a 1,000-game property test.
+- **Seeded PRNG & Probability Model** (`packages/shared/src/prng.ts`): Deterministic `(gameSeed, innings, deliveryIndex)` PRNG with phase/rating-adjusted weights and consistent delivery descriptors.
+- **Simulator & Lease** (`apps/api/src/services/simulator.ts`): Single-leader `simulator_lease` table, drift-corrected `setTimeout` loop, restart recovery, and post-commit `EventBus` publishing.
+- **REST & WebSocket** (`apps/api/src/routes/matches.ts`, `apps/api/src/ws/hub.ts`): `GET /api/matches`, `GET /api/matches/:id/balls?since=N`, `POST /api/matches/:id/simulate`, and `WS /ws` with `REPLAYING` → `LIVE` handoff.
+- **Web Stream & Load Script**: `useMatchStream` hook (`apps/web/src/hooks/useMatchStream.ts`) and 50-client WS load test (`scripts/load.mjs`).
+
+### Why & Alternatives Rejected
+- **`simulator_lease` table over Postgres session advisory locks**: Session advisory locks are unreliable through Neon's transaction pooler (`pgbouncer`). A conditional-update lease row re-checked inside each tick transaction guarantees at most one leader writes.
+- **Synchronous `REPLAYING` → `LIVE` handoff**: Buffering live balls during the DB replay query and flushing them synchronously before setting `LIVE` prevents both missed balls and duplicate `seq`s.
+
+### Key Files
+- `packages/shared/src/scoring.ts` & `packages/shared/src/prng.ts`
+- `apps/api/src/services/simulator.ts` & `apps/api/src/events/eventBus.ts`
+- `apps/api/src/ws/hub.ts` & `apps/api/src/routes/matches.ts`
+- `apps/web/src/hooks/useMatchStream.ts` & `scripts/load.mjs`
+
+### Likely Interview Questions
+1. **How do you guarantee zero gaps and zero duplicates during WebSocket replay-to-live handoff?**
+   - *Answer*: Register the socket as `REPLAYING` with an empty buffer *before* querying the DB. Any live ball published during the query is pushed to the buffer. After sending DB rows up to `lastSent`, flush buffered balls with `seq > lastSent` and switch to `LIVE` synchronously with no `await` in between.
+2. **Why is `applyDelivery` pure and I/O-free?**
+   - *Answer*: So the simulator, restart recovery, analytics, and the 1,000-game property test all execute the exact same state transition logic deterministically.
+3. **What happens if a DB write fails mid-tick?**
+   - *Answer*: The transaction rolls back, `this.state` and `this.deliveryIndex` are not advanced, and nothing is published to `eventBus`. The next tick retries the same delivery.

@@ -115,3 +115,6 @@ export const AskInputSchema = z.object({
 export const SimulateActionSchema = z.object({
   action: z.enum(['start', 'stop', 'reset']),
 });
+
+export * from './scoring.js';
+export * from './prng.js';

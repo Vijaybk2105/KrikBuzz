@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { prisma } from '../db/prisma.js';
+import { simulator } from '../services/simulator.js';
 
 export const healthRouter = Router();
 
@@ -10,14 +11,15 @@ healthRouter.get('/', async (_req, res) => {
       where: { id: 'demo' },
       select: { lastSeq: true },
     });
+    const simStatus = simulator.getStatus();
 
     res.status(200).json({
       status: 'ok',
       db: 'up',
       simulator: {
-        running: false,
-        lastSeq: match ? Number(match.lastSeq) : 0,
-        lastBallAt: null,
+        running: simStatus.running,
+        lastSeq: match ? Number(match.lastSeq) : simStatus.lastSeq,
+        lastBallAt: simStatus.lastBallAt,
       },
     });
   } catch {

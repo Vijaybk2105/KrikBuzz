@@ -1,0 +1,468 @@
+import crypto from 'node:crypto';
+import {
+  applyDelivery,
+  createSeededRng,
+  formatOvers,
+  generateNextDelivery,
+  type Ball,
+  type InningsState,
+} from '@krikbuzz/shared';
+import { env } from '../config/env.js';
+import { logger } from '../config/logger.js';
+import { prisma } from '../db/prisma.js';
+import { eventBus } from '../events/eventBus.js';
+import { generateTemplateCommentary } from './commentary.js';
+
+const MATCH_ID = 'demo';
+const LEASE_TTL_MS = 10_000;
+
+export class MatchSimulator {
+  private readonly holderId = crypto.randomUUID();
+  private timer: NodeJS.Timeout | null = null;
+  private running = false;
+  private lastSeq = 0;
+  private lastBallAt: string | null = null;
+
+  private currentGameId: string | null = null;
+  private currentCycle = 1;
+  private currentSeed = '';
+  private currentInningsId: string | null = null;
+  private deliveryIndex = 0;
+  private state: InningsState | null = null;
+  private playerNames = new Map<string, string>();
+  private playerRatings = new Map<string, { bat: number; bowl: number }>();
+
+  getStatus() {
+    return {
+      running: this.running,
+      lastSeq: this.lastSeq,
+      lastBallAt: this.lastBallAt,
+    };
+  }
+
+  async start(): Promise<void> {
+    if (this.running) return;
+    this.running = true;
+    await this.recoverOrInit();
+    this.scheduleNext(0);
+    logger.info({ holderId: this.holderId }, 'Simulator started');
+  }
+
+  async stop(): Promise<void> {
+    this.running = false;
+    if (this.timer) {
+      clearTimeout(this.timer);
+      this.timer = null;
+    }
+    await this.releaseLease();
+    logger.info({ holderId: this.holderId }, 'Simulator stopped');
+  }
+
+  async reset(): Promise<{ status: string; lastSeq: number }> {
+    await this.acquireOrRenewLease();
+    await this.startNewGame();
+    return { status: this.running ? 'running' : 'stopped', lastSeq: this.lastSeq };
+  }
+
+  private scheduleNext(delayMs: number) {
+    if (!this.running) return;
+    const started = Date.now();
+    this.timer = setTimeout(async () => {
+      if (!this.running) return;
+      try {
+        await this.tick();
+      } catch (err) {
+        logger.error({ err }, 'Simulator tick error');
+      }
+      if (!this.running) return;
+      const elapsed = Date.now() - started;
+      const nextDelay = Math.max(10, env.TICK_MS - elapsed);
+      this.scheduleNext(nextDelay);
+    }, delayMs);
+  }
+
+  private async acquireOrRenewLease(): Promise<boolean> {
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + LEASE_TTL_MS);
+
+    const existing = await prisma.simulatorLease.findUnique({
+      where: { matchId: MATCH_ID },
+    });
+
+    if (!existing) {
+      try {
+        await prisma.simulatorLease.create({
+          data: { matchId: MATCH_ID, holderId: this.holderId, expiresAt },
+        });
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
+    if (existing.holderId === this.holderId || existing.expiresAt < now) {
+      const updated = await prisma.simulatorLease.updateMany({
+        where: {
+          matchId: MATCH_ID,
+          OR: [{ holderId: this.holderId }, { expiresAt: { lt: now } }],
+        },
+        data: { holderId: this.holderId, expiresAt },
+      });
+      return updated.count > 0;
+    }
+
+    return false;
+  }
+
+  private async releaseLease(): Promise<void> {
+    try {
+      await prisma.simulatorLease.deleteMany({
+        where: { matchId: MATCH_ID, holderId: this.holderId },
+      });
+    } catch (err) {
+      logger.warn({ err }, 'Failed to release simulator lease');
+    }
+  }
+
+  private async loadPlayers(): Promise<{
+    teams: Array<{ id: string; name: string; players: Array<{ id: string; name: string; battingRating: number; bowlingRating: number }> }>;
+  }> {
+    const teams = await prisma.team.findMany({
+      include: { players: true },
+      orderBy: { name: 'asc' },
+    });
+    this.playerNames.clear();
+    this.playerRatings.clear();
+    for (const t of teams) {
+      for (const p of t.players) {
+        this.playerNames.set(p.id, p.name);
+        this.playerRatings.set(p.id, { bat: p.battingRating, bowl: p.bowlingRating });
+      }
+    }
+    return { teams };
+  }
+
+  private async recoverOrInit(): Promise<void> {
+    const match = await prisma.match.findUnique({ where: { id: MATCH_ID } });
+    if (!match) return;
+    this.lastSeq = Number(match.lastSeq);
+    await this.loadPlayers();
+
+    if (match.currentGameId) {
+      const game = await prisma.game.findUnique({
+        where: { id: match.currentGameId },
+        include: {
+          innings: {
+            orderBy: { number: 'asc' },
+            include: { deliveries: { orderBy: { seq: 'asc' } } },
+          },
+        },
+      });
+      if (game && game.status === 'LIVE' && game.innings.length > 0) {
+        this.currentGameId = game.id;
+        this.currentCycle = game.cycle;
+        this.currentSeed = game.seed;
+        const activeInnings = game.innings[game.innings.length - 1]!;
+        this.currentInningsId = activeInnings.id;
+        this.deliveryIndex = activeInnings.deliveries.length;
+        const lastDelivery = activeInnings.deliveries[activeInnings.deliveries.length - 1];
+        if (lastDelivery) {
+          this.state = lastDelivery.stateAfter as unknown as InningsState;
+          this.lastBallAt = lastDelivery.createdAt.toISOString();
+          return;
+        }
+      }
+    }
+
+    await this.startNewGame();
+  }
+
+  private async startNewGame(): Promise<void> {
+    const { teams } = await this.loadPlayers();
+    if (teams.length < 2) {
+      throw new Error('Need at least 2 seeded teams to start a game');
+    }
+    const teamA = teams[0]!;
+    const teamB = teams[1]!;
+
+    const lastGame = await prisma.game.findFirst({
+      where: { matchId: MATCH_ID },
+      orderBy: { cycle: 'desc' },
+    });
+    const cycle = (lastGame?.cycle ?? 0) + 1;
+    const seed = crypto.randomUUID();
+
+    const game = await prisma.game.create({
+      data: {
+        matchId: MATCH_ID,
+        cycle,
+        seed,
+        status: 'LIVE',
+      },
+    });
+
+    await prisma.match.update({
+      where: { id: MATCH_ID },
+      data: { currentGameId: game.id },
+    });
+
+    this.currentGameId = game.id;
+    this.currentCycle = cycle;
+    this.currentSeed = seed;
+
+    await this.startInnings(1, teamA, teamB, null);
+  }
+
+  private async startInnings(
+    number: 1 | 2,
+    battingTeam: { id: string; players: Array<{ id: string; name: string }> },
+    bowlingTeam: { id: string; players: Array<{ id: string; name: string }> },
+    target: number | null,
+  ): Promise<void> {
+    if (!this.currentGameId) throw new Error('No currentGameId');
+
+    const innings = await prisma.innings.create({
+      data: {
+        gameId: this.currentGameId,
+        number,
+        battingTeamId: battingTeam.id,
+        bowlingTeamId: bowlingTeam.id,
+        target,
+      },
+    });
+
+    await prisma.overWindow.create({
+      data: { inningsId: innings.id, over: 0, status: 'OPEN' },
+    });
+
+    const batters: InningsState['batters'] = {};
+    for (const p of battingTeam.players) {
+      batters[p.id] = {
+        id: p.id,
+        name: p.name,
+        runs: 0,
+        balls: 0,
+        fours: 0,
+        sixes: 0,
+        isOut: false,
+        dismissalText: null,
+      };
+    }
+
+    const bowlers: InningsState['bowlers'] = {};
+    const bowlingOrder = bowlingTeam.players.slice(6, 11); // 5 main bowlers
+    for (const p of bowlingOrder) {
+      bowlers[p.id] = {
+        id: p.id,
+        name: p.name,
+        legalBalls: 0,
+        maidens: 0,
+        runsConceded: 0,
+        wickets: 0,
+        overRunsCharged: 0,
+      };
+    }
+
+    this.currentInningsId = innings.id;
+    this.deliveryIndex = 0;
+    this.state = {
+      number,
+      battingTeamId: battingTeam.id,
+      bowlingTeamId: bowlingTeam.id,
+      runs: 0,
+      wickets: 0,
+      legalBalls: 0,
+      extras: { wides: 0, noBalls: 0, byes: 0, legByes: 0, total: 0 },
+      target,
+      maxOvers: 20,
+      strikerId: battingTeam.players[0]!.id,
+      nonStrikerId: battingTeam.players[1]!.id,
+      bowlerId: bowlingOrder[0]!.id,
+      lastOverBowlerId: null,
+      isFreeHit: false,
+      isComplete: false,
+      battingOrder: battingTeam.players.map((p) => p.id),
+      nextBatterIndex: 2,
+      batters,
+      bowlers,
+    };
+  }
+
+  private async tick(): Promise<void> {
+    const hasLease = await this.acquireOrRenewLease();
+    if (!hasLease) return;
+
+    if (!this.state || !this.currentInningsId || !this.currentGameId) {
+      await this.recoverOrInit();
+      return;
+    }
+
+    if (this.state.isComplete) {
+      if (this.state.number === 1) {
+        const { teams } = await this.loadPlayers();
+        const teamA = teams[0]!;
+        const teamB = teams[1]!;
+        await this.startInnings(2, teamB, teamA, this.state.runs + 1);
+      } else {
+        await prisma.game.update({
+          where: { id: this.currentGameId },
+          data: { status: 'COMPLETED' },
+        });
+        await this.startNewGame();
+      }
+      return;
+    }
+
+    const prevState = this.state;
+    const over = Math.floor(prevState.legalBalls / 6);
+    const bowlerIds = Object.keys(prevState.bowlers).filter((id) => id !== prevState.bowlerId);
+    const rng = createSeededRng(this.currentSeed, prevState.number, this.deliveryIndex);
+    const nextBowlerId = bowlerIds[Math.floor(rng() * bowlerIds.length)] ?? prevState.bowlerId;
+
+    const batRating = this.playerRatings.get(prevState.strikerId)?.bat ?? 75;
+    const bowlRating = this.playerRatings.get(prevState.bowlerId)?.bowl ?? 75;
+    const { input, descriptors } = generateNextDelivery(prevState, batRating, bowlRating, rng, nextBowlerId);
+    const nextState = applyDelivery(prevState, input);
+
+    const ballInOver = nextState.legalBalls % 6 === 0 && nextState.legalBalls > prevState.legalBalls
+      ? 6
+      : nextState.legalBalls % 6;
+
+    const strikerName = this.playerNames.get(prevState.strikerId) ?? 'Batter';
+    const nonStrikerName = this.playerNames.get(prevState.nonStrikerId) ?? 'Non-Striker';
+    const bowlerName = this.playerNames.get(prevState.bowlerId) ?? 'Bowler';
+    const dismissedName = input.dismissedPlayerId ? (this.playerNames.get(input.dismissedPlayerId) ?? 'Batter') : null;
+    const fielderName = input.fielderId ? (this.playerNames.get(input.fielderId) ?? 'Fielder') : null;
+
+    const now = new Date();
+    const committed = await prisma.$transaction(async (tx) => {
+      const lease = await tx.simulatorLease.findUnique({ where: { matchId: MATCH_ID } });
+      if (!lease || lease.holderId !== this.holderId) {
+        return null;
+      }
+
+      const match = await tx.match.update({
+        where: { id: MATCH_ID },
+        data: { lastSeq: { increment: 1 } },
+        select: { lastSeq: true },
+      });
+      const seq = Number(match.lastSeq);
+
+      const commentary = generateTemplateCommentary({
+        bowlerName,
+        strikerName,
+        batterRuns: input.batterRuns,
+        extraRuns: input.extraRuns,
+        extraType: input.extraType,
+        isBoundary: input.isBoundary,
+        isWicket: input.isWicket,
+        dismissalType: input.dismissalType,
+        dismissedPlayerName: dismissedName,
+        fielderName,
+        descriptors,
+        seq,
+      });
+
+      await tx.delivery.create({
+        data: {
+          matchId: MATCH_ID,
+          seq: BigInt(seq),
+          inningsId: this.currentInningsId!,
+          over,
+          ball: ballInOver,
+          deliveryIndex: this.deliveryIndex,
+          strikerId: prevState.strikerId,
+          nonStrikerId: prevState.nonStrikerId,
+          bowlerId: prevState.bowlerId,
+          batterRuns: input.batterRuns,
+          extraRuns: input.extraRuns,
+          extraType: input.extraType,
+          totalRuns: input.batterRuns + input.extraRuns,
+          isLegal: input.extraType !== 'WD' && input.extraType !== 'NB',
+          isWicket: input.isWicket,
+          dismissalType: input.dismissalType,
+          dismissedPlayerId: input.dismissedPlayerId,
+          fielderId: input.fielderId,
+          isFreeHit: prevState.isFreeHit,
+          line: descriptors.line,
+          length: descriptors.length,
+          shot: descriptors.shot,
+          region: descriptors.region,
+          commentary,
+          commentarySource: 'TEMPLATE',
+          stateAfter: nextState as object,
+        },
+      });
+
+      await tx.innings.update({
+        where: { id: this.currentInningsId! },
+        data: {
+          runs: nextState.runs,
+          wickets: nextState.wickets,
+          legalBalls: nextState.legalBalls,
+        },
+      });
+
+      // Lock current over window on first ball of over
+      await tx.overWindow.updateMany({
+        where: { inningsId: this.currentInningsId!, over, status: 'OPEN' },
+        data: { status: 'LOCKED', lockedAt: now },
+      });
+
+      // If over ended or innings ended, open next over window if applicable
+      if (ballInOver === 6 && !nextState.isComplete && over + 1 < nextState.maxOvers) {
+        await tx.overWindow.upsert({
+          where: { inningsId_over: { inningsId: this.currentInningsId!, over: over + 1 } },
+          create: { inningsId: this.currentInningsId!, over: over + 1, status: 'OPEN' },
+          update: {},
+        });
+      }
+
+      const ballPayload: Ball = {
+        seq,
+        matchId: MATCH_ID,
+        cycle: this.currentCycle,
+        innings: nextState.number,
+        over,
+        ball: ballInOver,
+        striker: { id: prevState.strikerId, name: strikerName },
+        nonStriker: { id: prevState.nonStrikerId, name: nonStrikerName },
+        bowler: { id: prevState.bowlerId, name: bowlerName },
+        batterRuns: input.batterRuns,
+        extraRuns: input.extraRuns,
+        extraType: input.extraType,
+        totalRuns: input.batterRuns + input.extraRuns,
+        isLegal: input.extraType !== 'WD' && input.extraType !== 'NB',
+        isFreeHit: prevState.isFreeHit,
+        wicket: input.isWicket && input.dismissalType && input.dismissedPlayerId
+          ? {
+              type: input.dismissalType,
+              playerOut: { id: input.dismissedPlayerId, name: dismissedName ?? 'Batter' },
+              fielder: input.fielderId ? { id: input.fielderId, name: fielderName ?? 'Fielder' } : null,
+            }
+          : null,
+        commentary,
+        score: {
+          runs: nextState.runs,
+          wickets: nextState.wickets,
+          overs: formatOvers(nextState.legalBalls),
+          target: nextState.target,
+        },
+        timestamp: now.toISOString(),
+      };
+
+      return ballPayload;
+    });
+
+    if (!committed) return;
+
+    this.state = nextState;
+    this.deliveryIndex += 1;
+    this.lastSeq = committed.seq;
+    this.lastBallAt = committed.timestamp;
+
+    eventBus.publish({ type: 'ball', matchId: MATCH_ID, payload: committed });
+  }
+}
+
+export const simulator = new MatchSimulator();
