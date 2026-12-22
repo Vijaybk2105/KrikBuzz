@@ -71,10 +71,15 @@ export class MatchSimulator {
 
   applyDlsOverride(revisedMaxOvers: number, revisedTarget: number | null): void {
     if (!this.state) return;
+    const isComplete =
+      this.state.isComplete ||
+      this.state.legalBalls >= revisedMaxOvers * 6 ||
+      (revisedTarget !== null && this.state.runs >= revisedTarget);
     this.state = {
       ...this.state,
       maxOvers: revisedMaxOvers,
       target: revisedTarget ?? this.state.target,
+      isComplete,
     };
   }
 

@@ -212,12 +212,17 @@ enhancementsRouter.post('/:id/weather', requireAuth, requireRole('ADMIN'), async
         },
       });
 
-      if (!dls.isMatchAbandoned && latestInn?.number === 2) {
-        await prisma.innings.update({
-          where: { id: latestInn.id },
-          data: { target: dls.revisedTarget },
-        });
-        simulator.get(matchId).applyDlsOverride(dls.revisedMaxOvers, dls.revisedTarget);
+      if (!dls.isMatchAbandoned) {
+        if (latestInn?.number === 2) {
+          await prisma.innings.update({
+            where: { id: latestInn.id },
+            data: { target: dls.revisedTarget },
+          });
+        }
+        simulator.get(matchId).applyDlsOverride(
+          dls.revisedMaxOvers,
+          latestInn?.number === 2 ? dls.revisedTarget : null,
+        );
       }
 
       eventBus.publish({ type: 'dls_update', matchId, payload: { interruption: updated, dls } });
