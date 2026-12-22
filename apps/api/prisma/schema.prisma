@@ -49,36 +49,66 @@ model User {
 }
 
 model Team {
-  id             String    @id @default(uuid()) @db.Uuid
-  name           String    @unique
+  id             String          @id @default(uuid()) @db.Uuid
+  name           String          @unique
   shortName      String
   color          String
   players        Player[]
-  battingInnings Innings[] @relation("BattingTeam")
-  bowlingInnings Innings[] @relation("BowlingTeam")
+  coachingStaff  CoachingStaff[]
+  battingInnings Innings[]       @relation("BattingTeam")
+  bowlingInnings Innings[]       @relation("BowlingTeam")
 
   @@map("teams")
 }
 
 model Player {
-  id            String     @id @default(uuid()) @db.Uuid
-  teamId        String     @db.Uuid
-  name          String
-  role          PlayerRole
-  battingRating Int
-  bowlingRating Int
-  team          Team       @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  id             String     @id @default(uuid()) @db.Uuid
+  teamId         String     @db.Uuid
+  name           String
+  role           PlayerRole
+  battingRating  Int
+  bowlingRating  Int
+  jerseyNumber   Int        @default(0)
+  battingStyle   String     @default("Right-hand bat")
+  bowlingStyle   String     @default("Right-arm medium")
+  nationality    String     @default("Fictional")
+  isCaptain      Boolean    @default(false)
+  isViceCaptain  Boolean    @default(false)
+  isWicketkeeper Boolean    @default(false)
+  isSubstitute   Boolean    @default(false)
+  avatarUrl      String?
+  careerStats    Json?
+  team           Team       @relation(fields: [teamId], references: [id], onDelete: Cascade)
 
+  @@unique([teamId, jerseyNumber])
   @@index([teamId])
   @@map("players")
 }
 
+model CoachingStaff {
+  id        String  @id @default(uuid()) @db.Uuid
+  teamId    String  @db.Uuid
+  name      String
+  role      String
+  bio       String
+  avatarUrl String?
+  team      Team    @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@index([teamId])
+  @@map("coaching_staff")
+}
+
 model Match {
-  id            String   @id
+  id            String          @id
   title         String
   status        String
-  lastSeq       BigInt   @default(0)
-  currentGameId String?  @db.Uuid
+  seriesName    String          @default("KrikBuzz T20 Demo Series")
+  venue         String          @default("Aurelia National Stadium")
+  isDemo        Boolean         @default(true)
+  team1Id       String?         @db.Uuid
+  team2Id       String?         @db.Uuid
+  lastSeq       BigInt          @default(0)
+  currentGameId String?         @db.Uuid
   games         Game[]
   lease         SimulatorLease?
 
@@ -223,4 +253,48 @@ model SimulatorLease {
   match     Match    @relation(fields: [matchId], references: [id], onDelete: Cascade)
 
   @@map("simulator_lease")
+}
+
+model MatchInterruption {
+  id                 String    @id @default(uuid()) @db.Uuid
+  matchId            String
+  gameId             String    @db.Uuid
+  innings            Int
+  state              String    @default("RAIN_INTERRUPTED")
+  reason             String
+  weatherInfo        String?
+  interruptedAt      DateTime  @default(now()) @db.Timestamptz(6)
+  inspectionTime     String?
+  inspectionStatus   String?
+  expectedResumption String?
+  oversLost          Int       @default(0)
+  resourcesBefore    Float?
+  resourcesAfter     Float?
+  revisedTarget      Int?
+  isActive           Boolean   @default(true)
+  createdAt          DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt          DateTime  @updatedAt @db.Timestamptz(6)
+
+  @@index([matchId, isActive])
+  @@map("match_interruptions")
+}
+
+model PostMatchPresentation {
+  id                  String   @id @default(uuid()) @db.Uuid
+  gameId              String   @unique @db.Uuid
+  matchId             String
+  winnerTeamId        String?  @db.Uuid
+  winnerName          String
+  margin              String
+  playerOfMatchId     String?  @db.Uuid
+  playerOfMatchName   String
+  playerOfMatchReason String
+  summary             String
+  script              String
+  highlights          Json
+  isFictionalScript   Boolean  @default(true)
+  createdAt           DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([matchId])
+  @@map("post_match_presentations")
 }

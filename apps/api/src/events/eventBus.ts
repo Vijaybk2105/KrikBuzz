@@ -7,7 +7,14 @@ export type BusEvent =
   | { type: 'analytics'; matchId: string; payload: unknown }
   | { type: 'chat'; matchId: string; payload: unknown }
   | { type: 'leaderboard'; matchId: string; payload: unknown }
-  | { type: 'over_locked'; matchId: string; payload: { innings: number; over: number } };
+  | { type: 'over_locked'; matchId: string; payload: { innings: number; over: number } }
+  | { type: 'match_status'; matchId: string; payload: unknown }
+  | { type: 'rain_delay'; matchId: string; payload: unknown }
+  | { type: 'inspection_update'; matchId: string; payload: unknown }
+  | { type: 'resumption_update'; matchId: string; payload: unknown }
+  | { type: 'dls_update'; matchId: string; payload: unknown }
+  | { type: 'innings_complete'; matchId: string; payload: unknown }
+  | { type: 'match_complete'; matchId: string; payload: unknown };
 
 export interface EventBus {
   publish(event: BusEvent): void;

@@ -1,13 +1,20 @@
 import type { Ball } from '@krikbuzz/shared';
+import type { LiveCelebration } from '../../hooks/useMatchStream';
 
 export function ScoreStrip({
   latestBall,
   currentOverBalls,
   status,
+  battingTeamName,
+  bowlingTeamName,
+  celebration,
 }: {
   latestBall: Ball | null;
   currentOverBalls: Ball[];
   status: string;
+  battingTeamName?: string;
+  bowlingTeamName?: string;
+  celebration?: LiveCelebration | null;
 }) {
   if (!latestBall) {
     return (
@@ -28,6 +35,11 @@ export function ScoreStrip({
     >
       <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
         <div>
+          {(battingTeamName || bowlingTeamName) && (
+            <div className="text-xs font-semibold text-[var(--emerald)] uppercase tracking-wide">
+              {battingTeamName ?? 'Batting'} vs {bowlingTeamName ?? 'Bowling'}
+            </div>
+          )}
           <div className="flex items-baseline gap-3">
             <span className="font-score text-4xl font-bold tracking-tight">
               {score.runs}/{score.wickets}
@@ -70,6 +82,22 @@ export function ScoreStrip({
           })}
         </div>
       </div>
+
+      {celebration && (
+        <div
+          key={celebration.seq}
+          className={`animate-celebration max-w-6xl mx-auto mt-2 px-3 py-1.5 rounded-[4px] font-score font-bold text-sm flex items-center justify-between ${
+            celebration.type === 'WICKET'
+              ? 'bg-[var(--red)] text-black'
+              : celebration.type === 'SIX'
+                ? 'bg-[var(--purple)] text-black'
+                : 'bg-[var(--emerald)] text-black'
+          }`}
+        >
+          <span className="text-base tracking-wider">{celebration.type}!</span>
+          <span className="font-sans text-xs font-semibold">{celebration.subtitle}</span>
+        </div>
+      )}
     </section>
   );
 }

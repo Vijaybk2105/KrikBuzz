@@ -3,6 +3,8 @@ import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recha
 import { apiFetch } from '../../lib/api';
 
 interface AnalyticsResponse {
+  battingTeamName?: string;
+  bowlingTeamName?: string;
   crr: number | null;
   rrr: number | null;
   projectedScore: number | null;
@@ -45,8 +47,8 @@ export function AnalyticsPanel({ matchId }: { matchId: string }) {
             />
           </div>
           <div className="flex justify-between text-xs font-score font-bold">
-            <span>Batting {data.winProbability.battingWinPct}%</span>
-            <span>Bowling {data.winProbability.bowlingWinPct}%</span>
+            <span>{data.battingTeamName ?? 'Batting'} – {data.winProbability.battingWinPct}%</span>
+            <span>{data.bowlingTeamName ?? 'Bowling'} – {data.winProbability.bowlingWinPct}%</span>
           </div>
           <p className="text-[11px] text-[var(--muted)]">{data.winProbability.label}</p>
         </div>

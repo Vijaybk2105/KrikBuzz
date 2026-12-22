@@ -12,12 +12,17 @@ import { logger } from '../config/logger.js';
 import { prisma } from '../db/prisma.js';
 import { eventBus } from '../events/eventBus.js';
 import { generateTemplateCommentary } from './commentary.js';
+import { generatePostMatchPresentation } from './presentation.js';
 
-const MATCH_ID = 'demo';
 const LEASE_TTL_MS = 10_000;
 
 export class MatchSimulator {
+  private readonly matchId: string;
   private readonly holderId = crypto.randomUUID();
+
+  constructor(matchId = 'demo') {
+    this.matchId = matchId;
+  }
   private timer: NodeJS.Timeout | null = null;
   private running = false;
   private lastSeq = 0;
@@ -64,6 +69,15 @@ export class MatchSimulator {
     return { status: this.running ? 'running' : 'stopped', lastSeq: this.lastSeq };
   }
 
+  applyDlsOverride(revisedMaxOvers: number, revisedTarget: number | null): void {
+    if (!this.state) return;
+    this.state = {
+      ...this.state,
+      maxOvers: revisedMaxOvers,
+      target: revisedTarget ?? this.state.target,
+    };
+  }
+
   private scheduleNext(delayMs: number) {
     if (!this.running) return;
     const started = Date.now();
@@ -86,13 +100,13 @@ export class MatchSimulator {
     const expiresAt = new Date(now.getTime() + LEASE_TTL_MS);
 
     const existing = await prisma.simulatorLease.findUnique({
-      where: { matchId: MATCH_ID },
+      where: { matchId: this.matchId },
     });
 
     if (!existing) {
       try {
         await prisma.simulatorLease.create({
-          data: { matchId: MATCH_ID, holderId: this.holderId, expiresAt },
+          data: { matchId: this.matchId, holderId: this.holderId, expiresAt },
         });
         return true;
       } catch {
@@ -103,7 +117,7 @@ export class MatchSimulator {
     if (existing.holderId === this.holderId || existing.expiresAt < now) {
       const updated = await prisma.simulatorLease.updateMany({
         where: {
-          matchId: MATCH_ID,
+          matchId: this.matchId,
           OR: [{ holderId: this.holderId }, { expiresAt: { lt: now } }],
         },
         data: { holderId: this.holderId, expiresAt },
@@ -117,7 +131,7 @@ export class MatchSimulator {
   private async releaseLease(): Promise<void> {
     try {
       await prisma.simulatorLease.deleteMany({
-        where: { matchId: MATCH_ID, holderId: this.holderId },
+        where: { matchId: this.matchId, holderId: this.holderId },
       });
     } catch (err) {
       logger.warn({ err }, 'Failed to release simulator lease');
@@ -127,7 +141,13 @@ export class MatchSimulator {
   private async loadPlayers(): Promise<{
     teams: Array<{ id: string; name: string; players: Array<{ id: string; name: string; battingRating: number; bowlingRating: number }> }>;
   }> {
+    const match = await prisma.match.findUnique({
+      where: { id: this.matchId },
+      select: { team1Id: true, team2Id: true },
+    });
+    const teamIds = [match?.team1Id, match?.team2Id].filter((id): id is string => Boolean(id));
     const teams = await prisma.team.findMany({
+      where: teamIds.length === 2 ? { id: { in: teamIds } } : undefined,
       include: { players: true },
       orderBy: { name: 'asc' },
     });
@@ -143,7 +163,7 @@ export class MatchSimulator {
   }
 
   private async recoverOrInit(): Promise<void> {
-    const match = await prisma.match.findUnique({ where: { id: MATCH_ID } });
+    const match = await prisma.match.findUnique({ where: { id: this.matchId } });
     if (!match) return;
     this.lastSeq = Number(match.lastSeq);
     await this.loadPlayers();
@@ -186,7 +206,7 @@ export class MatchSimulator {
     const teamB = teams[1]!;
 
     const lastGame = await prisma.game.findFirst({
-      where: { matchId: MATCH_ID },
+      where: { matchId: this.matchId },
       orderBy: { cycle: 'desc' },
     });
     const cycle = (lastGame?.cycle ?? 0) + 1;
@@ -194,7 +214,7 @@ export class MatchSimulator {
 
     const game = await prisma.game.create({
       data: {
-        matchId: MATCH_ID,
+        matchId: this.matchId,
         cycle,
         seed,
         status: 'LIVE',
@@ -202,7 +222,7 @@ export class MatchSimulator {
     });
 
     await prisma.match.update({
-      where: { id: MATCH_ID },
+      where: { id: this.matchId },
       data: { currentGameId: game.id },
     });
 
@@ -292,6 +312,12 @@ export class MatchSimulator {
     const hasLease = await this.acquireOrRenewLease();
     if (!hasLease) return;
 
+    const activeInterruption = await prisma.matchInterruption.findFirst({
+      where: { matchId: this.matchId, isActive: true },
+      select: { id: true },
+    });
+    if (activeInterruption) return;
+
     if (!this.state || !this.currentInningsId || !this.currentGameId) {
       await this.recoverOrInit();
       return;
@@ -302,12 +328,16 @@ export class MatchSimulator {
         const { teams } = await this.loadPlayers();
         const teamA = teams[0]!;
         const teamB = teams[1]!;
+        eventBus.publish({ type: 'innings_complete', matchId: this.matchId, payload: { innings: 1, runs: this.state.runs } });
         await this.startInnings(2, teamB, teamA, this.state.runs + 1);
       } else {
+        const completedGameId = this.currentGameId;
         await prisma.game.update({
-          where: { id: this.currentGameId },
+          where: { id: completedGameId },
           data: { status: 'COMPLETED' },
         });
+        eventBus.publish({ type: 'match_complete', matchId: this.matchId, payload: { gameId: completedGameId } });
+        void generatePostMatchPresentation(completedGameId, this.matchId);
         await this.startNewGame();
       }
       return;
@@ -336,13 +366,13 @@ export class MatchSimulator {
 
     const now = new Date();
     const committed = await prisma.$transaction(async (tx) => {
-      const lease = await tx.simulatorLease.findUnique({ where: { matchId: MATCH_ID } });
+      const lease = await tx.simulatorLease.findUnique({ where: { matchId: this.matchId } });
       if (!lease || lease.holderId !== this.holderId) {
         return null;
       }
 
       const match = await tx.match.update({
-        where: { id: MATCH_ID },
+        where: { id: this.matchId },
         data: { lastSeq: { increment: 1 } },
         select: { lastSeq: true },
       });
@@ -365,7 +395,7 @@ export class MatchSimulator {
 
       await tx.delivery.create({
         data: {
-          matchId: MATCH_ID,
+          matchId: this.matchId,
           seq: BigInt(seq),
           inningsId: this.currentInningsId!,
           over,
@@ -420,7 +450,7 @@ export class MatchSimulator {
 
       const ballPayload: Ball = {
         seq,
-        matchId: MATCH_ID,
+        matchId: this.matchId,
         cycle: this.currentCycle,
         innings: nextState.number,
         over,
@@ -461,8 +491,36 @@ export class MatchSimulator {
     this.lastSeq = committed.seq;
     this.lastBallAt = committed.timestamp;
 
-    eventBus.publish({ type: 'ball', matchId: MATCH_ID, payload: committed });
+    eventBus.publish({ type: 'ball', matchId: this.matchId, payload: committed });
   }
 }
 
-export const simulator = new MatchSimulator();
+class SimulatorManager {
+  private readonly instances = new Map<string, MatchSimulator>([
+    ['demo', new MatchSimulator('demo')],
+    ['demo-2', new MatchSimulator('demo-2')],
+  ]);
+
+  get(matchId = 'demo'): MatchSimulator {
+    let sim = this.instances.get(matchId);
+    if (!sim) {
+      sim = new MatchSimulator(matchId);
+      this.instances.set(matchId, sim);
+    }
+    return sim;
+  }
+
+  async start(): Promise<void> {
+    await Promise.all(Array.from(this.instances.values()).map((s) => s.start()));
+  }
+
+  async stop(): Promise<void> {
+    await Promise.all(Array.from(this.instances.values()).map((s) => s.stop()));
+  }
+
+  getStatus() {
+    return this.get('demo').getStatus();
+  }
+}
+
+export const simulator = new SimulatorManager();

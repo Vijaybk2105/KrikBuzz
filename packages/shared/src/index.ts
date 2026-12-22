@@ -120,3 +120,4 @@ export * from './scoring.js';
 export * from './prng.js';
 export * from './predictions.js';
 export * from './analytics.js';
+export * from './dls.js';

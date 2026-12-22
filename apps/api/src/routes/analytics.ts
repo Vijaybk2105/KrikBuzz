@@ -78,6 +78,10 @@ analyticsRouter.get('/:id/analytics', async (req, res, next) => {
 
     const latest = deliveries[deliveries.length - 1]!;
     const state = latest.stateAfter as unknown as InningsState;
+    const [battingTeam, bowlingTeam] = await Promise.all([
+      prisma.team.findUnique({ where: { id: state.battingTeamId }, select: { name: true, shortName: true } }),
+      prisma.team.findUnique({ where: { id: state.bowlingTeamId }, select: { name: true, shortName: true } }),
+    ]);
     const crr = computeCRR(state.runs, state.legalBalls);
     const rrr = computeRRR(state.runs, state.target, state.legalBalls, state.maxOvers);
     const oversRemaining = Math.max(0, state.maxOvers - state.legalBalls / 6);
@@ -95,6 +99,8 @@ analyticsRouter.get('/:id/analytics', async (req, res, next) => {
     }
 
     res.status(200).json({
+      battingTeamName: battingTeam?.name ?? 'Batting Team',
+      bowlingTeamName: bowlingTeam?.name ?? 'Bowling Team',
       crr: crr ? Number(crr.toFixed(2)) : null,
       rrr: rrr ? Number(rrr.toFixed(2)) : null,
       projectedScore,

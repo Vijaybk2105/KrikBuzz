@@ -15,6 +15,9 @@ const SinceQuerySchema = z.object({
 matchesRouter.get('/', async (_req, res, next) => {
   try {
     const matches = await prisma.match.findMany({
+      where: { isDemo: true },
+      orderBy: { id: 'asc' },
+      take: 2,
       include: {
         games: {
           orderBy: { cycle: 'desc' },
@@ -41,6 +44,8 @@ matchesRouter.get('/', async (_req, res, next) => {
           id: m.id,
           title: m.title,
           status: m.status,
+          seriesName: m.seriesName,
+          venue: m.venue,
           teams: inn ? [inn.battingTeam, inn.bowlingTeam] : [],
           score: inn
             ? {
@@ -148,15 +153,16 @@ matchesRouter.post('/:id/simulate', requireAuth, requireRole('ADMIN'), async (re
     }
 
     const { action } = SimulateActionSchema.parse(req.body);
+    const sim = simulator.get(matchId);
     if (action === 'start') {
-      await simulator.start();
+      await sim.start();
     } else if (action === 'stop') {
-      await simulator.stop();
+      await sim.stop();
     } else if (action === 'reset') {
-      await simulator.reset();
+      await sim.reset();
     }
 
-    const status = simulator.getStatus();
+    const status = sim.getStatus();
     res.status(200).json({
       status: status.running ? 'running' : 'stopped',
       lastSeq: status.lastSeq,

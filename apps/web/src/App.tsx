@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { BrowserRouter, Link, Navigate, Route, Routes, useParams } from 'react-router-dom';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { Moon, Sun } from 'lucide-react';
 import type { UserPublic } from '@krikbuzz/shared';
-import { fetchMe, setToken } from './lib/api';
+import { apiFetch, fetchMe, setToken } from './lib/api';
 import { useMatchStream } from './hooks/useMatchStream';
 import { LoginPage, SignupPage } from './features/auth/AuthPages';
 import { ScoreStrip } from './features/scoreboard/ScoreStrip';
@@ -13,12 +13,61 @@ import { ChatPanel } from './features/chat/ChatPanel';
 import { AskPanel } from './features/ask/AskPanel';
 import { AnalyticsPanel } from './features/runflow/AnalyticsPanel';
 import { AdminPage } from './features/admin/AdminPage';
+import { ScorecardPage } from './features/scoreboard/ScorecardPage';
+import { SquadsPage } from './features/players/SquadsPage';
+import { RainDelayBanner } from './features/scoreboard/RainDelayBanner';
+import { PostMatchPage } from './features/commentary/PostMatchPage';
+import { MatchCentrePage } from './features/scoreboard/MatchCentrePage';
+import { TimelinePage } from './features/runflow/TimelinePage';
+import { PlayerComparisonPage } from './features/players/PlayerComparisonPage';
+
+function MatchSubNav({ id }: { id: string }) {
+  return (
+    <div className="border-b border-[var(--border)] bg-[var(--bg)] px-4 py-2">
+      <div className="max-w-6xl mx-auto flex items-center gap-4 text-xs overflow-x-auto">
+        <Link to={`/match/${id}`} className="hover:underline whitespace-nowrap">Overview</Link>
+        <Link to={`/match/${id}/scorecard`} className="hover:underline whitespace-nowrap">Scorecard</Link>
+        <Link to={`/match/${id}/squads`} className="hover:underline whitespace-nowrap">Squads</Link>
+        <Link to={`/match/${id}/staff`} className="hover:underline whitespace-nowrap">Coaching Staff</Link>
+        <Link to={`/match/${id}/timeline`} className="hover:underline whitespace-nowrap">Match Timeline</Link>
+        <Link to={`/match/${id}/compare`} className="hover:underline whitespace-nowrap">Player Comparison</Link>
+        <Link to={`/match/${id}/presentation`} className="hover:underline whitespace-nowrap">Post-Match</Link>
+      </div>
+    </div>
+  );
+}
+
+function ScorecardRoute() {
+  const { id = 'demo' } = useParams();
+  return <><MatchSubNav id={id} /><ScorecardPage matchId={id} /></>;
+}
+function SquadsRoute({ view }: { view: 'squads' | 'staff' }) {
+  const { id = 'demo' } = useParams();
+  return <><MatchSubNav id={id} /><SquadsPage matchId={id} view={view} /></>;
+}
+function PostMatchRoute() {
+  const { id = 'demo' } = useParams();
+  return <><MatchSubNav id={id} /><PostMatchPage matchId={id} /></>;
+}
+function TimelineRoute() {
+  const { id = 'demo' } = useParams();
+  return <><MatchSubNav id={id} /><TimelinePage matchId={id} /></>;
+}
+function CompareRoute() {
+  const { id = 'demo' } = useParams();
+  return <><MatchSubNav id={id} /><PlayerComparisonPage matchId={id} /></>;
+}
 
 const queryClient = new QueryClient();
 
 function LiveMatchPage({ user }: { user: UserPublic | null }) {
   const { id = 'demo' } = useParams();
-  const { balls, status, latestBall } = useMatchStream(id);
+  const { balls, status, latestBall, celebration } = useMatchStream(id);
+  const { data: analytics } = useQuery({
+    queryKey: ['analytics', id],
+    queryFn: () => apiFetch<{ battingTeamName?: string; bowlingTeamName?: string }>(`/api/matches/${id}/analytics`),
+    refetchInterval: 5000,
+  });
   const [mobileTab, setMobileTab] = useState<'commentary' | 'analytics' | 'fan'>('commentary');
 
   const currentOverBalls = latestBall
@@ -27,7 +76,16 @@ function LiveMatchPage({ user }: { user: UserPublic | null }) {
 
   return (
     <div>
-      <ScoreStrip latestBall={latestBall} currentOverBalls={currentOverBalls} status={status} />
+      <MatchSubNav id={id} />
+      <RainDelayBanner matchId={id} />
+      <ScoreStrip
+        latestBall={latestBall}
+        currentOverBalls={currentOverBalls}
+        status={status}
+        battingTeamName={analytics?.battingTeamName}
+        bowlingTeamName={analytics?.bowlingTeamName}
+        celebration={celebration}
+      />
 
       <div className="max-w-6xl mx-auto p-4">
         <div className="flex lg:hidden gap-2 mb-4 border-b border-[var(--border)] pb-2">
@@ -105,15 +163,20 @@ export function App() {
         <div className="min-h-screen flex flex-col">
           <nav className="border-b border-[var(--border)] bg-[var(--surface)] px-4 py-2.5">
             <div className="max-w-6xl mx-auto flex items-center justify-between">
-              <div className="flex items-center gap-4">
-                <Link to="/match/demo" className="font-score text-2xl font-bold tracking-tight">
+              <div className="flex items-center gap-4 flex-wrap">
+                <Link to="/" className="font-score text-2xl font-bold tracking-tight">
                   KRIKBUZZ LIVE
                 </Link>
-                {user?.role === 'ADMIN' && (
-                  <Link to="/admin" className="text-xs font-semibold text-[var(--gold)]">
-                    Admin
-                  </Link>
-                )}
+                <div className="flex items-center gap-3 text-xs">
+                  <Link to="/" className="hover:underline">Match Centre</Link>
+                  <Link to="/match/demo" className="hover:underline">Match 1</Link>
+                  <Link to="/match/demo-2" className="hover:underline">Match 2</Link>
+                  {user?.role === 'ADMIN' && (
+                    <Link to="/admin" className="font-semibold text-[var(--gold)]">
+                      Admin
+                    </Link>
+                  )}
+                </div>
               </div>
 
               <div className="flex items-center gap-3 text-xs">
@@ -150,10 +213,16 @@ export function App() {
 
           <main className="flex-1">
             <Routes>
-              <Route path="/" element={<Navigate to="/match/demo" replace />} />
+              <Route path="/" element={<MatchCentrePage />} />
               <Route path="/login" element={<LoginPage onAuth={refreshUser} />} />
               <Route path="/signup" element={<SignupPage onAuth={refreshUser} />} />
-              <Route path="/match/:id/*" element={<LiveMatchPage user={user} />} />
+              <Route path="/match/:id" element={<LiveMatchPage user={user} />} />
+              <Route path="/match/:id/scorecard" element={<ScorecardRoute />} />
+              <Route path="/match/:id/squads" element={<SquadsRoute view="squads" />} />
+              <Route path="/match/:id/staff" element={<SquadsRoute view="staff" />} />
+              <Route path="/match/:id/timeline" element={<TimelineRoute />} />
+              <Route path="/match/:id/compare" element={<CompareRoute />} />
+              <Route path="/match/:id/presentation" element={<PostMatchRoute />} />
               <Route
                 path="/admin"
                 element={user?.role === 'ADMIN' ? <AdminPage /> : <Navigate to="/match/demo" replace />}
