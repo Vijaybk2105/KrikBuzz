@@ -76,3 +76,27 @@
    - *Answer*: A 60-second circuit breaker opens on 429, RPM/RPD budgets reserve capacity for moderation/Ask, and every feature has a deterministic fallback (template commentary, local moderation filter, intent router/refusal).
 3. **Why does chat moderation run a local filter before Gemini?**
    - *Answer*: It blocks obvious abuse in <1ms with zero API quota cost, and provides a reliable fallback when Gemini is unavailable.
+
+## Phase 4: Broadcast UI, Themes, Analytics, Win Prob & Pulse
+
+### What Was Built
+- **Analytics Engine** (`packages/shared/src/analytics.ts`, `apps/api/src/routes/analytics.ts`):
+  - `computeWinProbability`: Monte Carlo rollouts using the simulator's probability model, splitting ties evenly, with uncertainty band and experimental label.
+  - `computeMatchPulse`: Exponentially weighted average of ball impact (`runs - 1.35 - 6*wickets`) over the last 18 balls.
+  - `GET /api/matches/:id` and `GET /api/matches/:id/analytics`.
+- **Broadcast UI** (`apps/web/src/App.tsx` & `features/*`):
+  - Dark (`#0B1220`) and Light (`#F5F7FA`) themes with inline `<head>` script to prevent flash, Barlow Condensed + IBM Plex Sans, tabular numerals.
+  - Sticky `ScoreStrip` with `aria-live="polite"`, `CommentaryFeed` with colour+text badges (`FOUR`, `SIX`, `WICKET`, `WD`, `NB`, `B`, `LB`), `PredictorPanel`, `ChatPanel`, `AskPanel`, `AnalyticsPanel` (Recharts), `AdminPage`, and mobile tabs.
+
+### Why & Alternatives Rejected
+- **Single `useMatchStream` hook**: Keeps one WebSocket connection per tab, deduplicating `seq <= lastSeq` and fetching REST `/balls?since=` on gaps.
+
+### Key Files
+- `packages/shared/src/analytics.ts` & `apps/api/src/routes/analytics.ts`
+- `apps/web/src/App.tsx` & `apps/web/src/features/*`
+
+### Likely Interview Questions
+1. **Why do you set `data-theme` in an inline `<script>` in `<head>`?**
+   - *Answer*: It runs synchronously before first paint, reading `localStorage` or `prefers-color-scheme` so there is no flash of the wrong theme.
+2. **Why does Win Probability use the same probability model as the simulator?**
+   - *Answer*: So the Monte Carlo rollouts reflect the exact phase, wicket, and skill-adjusted dynamics of the simulated match, and we label it clearly as an experimental model-based estimate.
