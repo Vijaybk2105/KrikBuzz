@@ -8,6 +8,11 @@ import { logger } from './config/logger.js';
 import { healthRouter } from './routes/health.js';
 import { authRouter } from './routes/auth.js';
 import { matchesRouter } from './routes/matches.js';
+import { homeRouter } from './routes/home.js';
+import { fixturesRouter } from './routes/fixtures.js';
+import { tournamentsRouter } from './routes/tournaments.js';
+import { directoryRouter } from './routes/directory.js';
+import { editorialRouter } from './routes/editorial.js';
 import { predictionsRouter } from './routes/predictions.js';
 import { chatRouter } from './routes/chat.js';
 import { askRouter } from './routes/ask.js';
@@ -52,6 +57,11 @@ export function createApp() {
   });
 
   app.use('/api/health', healthRouter);
+  app.use('/api/home', homeRouter);
+  app.use('/api', fixturesRouter);
+  app.use('/api', tournamentsRouter);
+  app.use('/api', directoryRouter);
+  app.use('/api', editorialRouter);
   app.use('/api/auth', authLimiter, authRouter);
   app.use('/api/matches', matchesRouter);
   app.use('/api/matches', predictionsRouter);

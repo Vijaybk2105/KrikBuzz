@@ -33,7 +33,7 @@ export function resolveEffectivePlan(sub: {
   }
 
   const periodValid = !sub.currentPeriodEnd || sub.currentPeriodEnd.getTime() > now.getTime();
-  const graceValid = sub.gracePeriodEnd !== null && sub.gracePeriodEnd.getTime() > now.getTime();
+  const graceValid = Boolean(sub.gracePeriodEnd && sub.gracePeriodEnd.getTime() > now.getTime());
   const isProActive =
     sub.planCode !== 'FREE' &&
     ((sub.status === 'ACTIVE' && periodValid) || (sub.status === 'PAST_DUE' && graceValid));

@@ -23,6 +23,15 @@ const PostMatchPage = lazy(() => import('./features/commentary/PostMatchPage').t
 const TimelinePage = lazy(() => import('./features/runflow/TimelinePage').then((m) => ({ default: m.TimelinePage })));
 const PlayerComparisonPage = lazy(() => import('./features/players/PlayerComparisonPage').then((m) => ({ default: m.PlayerComparisonPage })));
 const PricingPage = lazy(() => import('./features/subscriptions/PricingPage').then((m) => ({ default: m.PricingPage })));
+const FixturesPage = lazy(() => import('./features/discovery/FixturesPage').then((m) => ({ default: m.FixturesPage })));
+const SeriesListPage = lazy(() => import('./features/discovery/SeriesPage').then((m) => ({ default: m.SeriesListPage })));
+const SeriesDetailPage = lazy(() => import('./features/discovery/SeriesPage').then((m) => ({ default: m.SeriesDetailPage })));
+const StandingsPage = lazy(() => import('./features/discovery/StandingsPage').then((m) => ({ default: m.StandingsPage })));
+const PlayerProfilePage = lazy(() => import('./features/discovery/PlayerProfilePage').then((m) => ({ default: m.PlayerProfilePage })));
+const TeamProfilePage = lazy(() => import('./features/discovery/TeamProfilePage').then((m) => ({ default: m.TeamProfilePage })));
+const SearchPage = lazy(() => import('./features/discovery/SearchPage').then((m) => ({ default: m.SearchPage })));
+const NewsPage = lazy(() => import('./features/discovery/NewsPage').then((m) => ({ default: m.NewsPage })));
+const RankingsPage = lazy(() => import('./features/discovery/RankingsPage').then((m) => ({ default: m.RankingsPage })));
 
 function MatchSubNav({ id }: { id: string }) {
   return (
@@ -211,6 +220,12 @@ export function App() {
                 </Link>
                 <div className="hidden md:flex items-center gap-3 text-xs">
                   <Link to="/" className="hover:underline">Match Centre</Link>
+                  <Link to="/fixtures" className="hover:underline">Fixtures</Link>
+                  <Link to="/series" className="hover:underline">Series</Link>
+                  <Link to="/standings" className="hover:underline">Points Table</Link>
+                  <Link to="/search" className="hover:underline">Search</Link>
+                  <Link to="/news" className="hover:underline">News</Link>
+                  <Link to="/rankings" className="hover:underline">Rankings</Link>
                   <Link to="/match/demo" className="hover:underline">Match 1</Link>
                   <Link to="/match/demo-2" className="hover:underline">Match 2</Link>
                   <Link to="/pricing" className="hover:underline text-[var(--emerald)] font-semibold">Plans</Link>
@@ -266,6 +281,15 @@ export function App() {
                 <Route path="/login" element={<LoginPage onAuth={refreshUser} />} />
                 <Route path="/signup" element={<SignupPage onAuth={refreshUser} />} />
                 <Route path="/pricing" element={<PricingPage isLoggedIn={Boolean(user)} />} />
+                <Route path="/fixtures" element={<FixturesPage />} />
+                <Route path="/series" element={<SeriesListPage />} />
+                <Route path="/series/:id" element={<SeriesDetailPage />} />
+                <Route path="/standings" element={<StandingsPage />} />
+                <Route path="/search" element={<SearchPage />} />
+                <Route path="/news" element={<NewsPage />} />
+                <Route path="/rankings" element={<RankingsPage />} />
+                <Route path="/players/:id" element={<PlayerProfilePage />} />
+                <Route path="/teams/:id" element={<TeamProfilePage />} />
                 <Route path="/match/:id" element={<LiveMatchPage user={user} />} />
                 <Route path="/match/:id/scorecard" element={<ScorecardRoute />} />
                 <Route path="/match/:id/squads" element={<SquadsRoute view="squads" />} />
