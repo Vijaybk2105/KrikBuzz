@@ -128,4 +128,47 @@ describe('DLS Demonstration Resource Model', () => {
       }),
     ).toThrow();
   });
+
+  it('does not count wides/no-balls toward revised 15-over (90 legal balls) limit', () => {
+    let state = makeInnings(15);
+    // Bowl 1 wide and 1 no-ball first
+    state = applyDelivery(state, {
+      batterRuns: 0,
+      extraRuns: 1,
+      extraType: 'WD',
+      isBoundary: false,
+      isWicket: false,
+      dismissalType: null,
+      dismissedPlayerId: null,
+      fielderId: null,
+    });
+    state = applyDelivery(state, {
+      batterRuns: 1,
+      extraRuns: 1,
+      extraType: 'NB',
+      isBoundary: false,
+      isWicket: false,
+      dismissalType: null,
+      dismissedPlayerId: null,
+      fielderId: null,
+    });
+    expect(state.legalBalls).toBe(0);
+    expect(state.isComplete).toBe(false);
+
+    // Bowl 90 legal balls
+    for (let i = 0; i < 90; i++) {
+      state = applyDelivery(state, {
+        batterRuns: 0,
+        extraRuns: 0,
+        extraType: null,
+        isBoundary: false,
+        isWicket: false,
+        dismissalType: null,
+        dismissedPlayerId: null,
+        fielderId: null,
+      });
+    }
+    expect(state.legalBalls).toBe(90);
+    expect(state.isComplete).toBe(true);
+  });
 });

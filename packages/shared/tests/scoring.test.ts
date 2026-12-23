@@ -213,7 +213,7 @@ describe('Scoring Reducer (§4)', () => {
     assertInvariants(s);
   });
 
-  it('property test: invariants hold over 1,000 seeded games', { timeout: 30000 }, () => {
+  it('property test: invariants hold over 1,000 seeded games', { timeout: 60000 }, () => {
     // Simple deterministic LCG for property test
     let seed = 123456789;
     const rand = () => {

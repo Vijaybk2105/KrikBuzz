@@ -1,7 +1,11 @@
+import { useState } from 'react';
+import { Bell, BellOff } from 'lucide-react';
 import type { Ball } from '@krikbuzz/shared';
 import type { LiveCelebration } from '../../hooks/useMatchStream';
+import { apiFetch } from '../../lib/api';
 
 export function ScoreStrip({
+  matchId,
   latestBall,
   currentOverBalls,
   status,
@@ -9,6 +13,7 @@ export function ScoreStrip({
   bowlingTeamName,
   celebration,
 }: {
+  matchId?: string;
   latestBall: Ball | null;
   currentOverBalls: Ball[];
   status: string;
@@ -16,6 +21,39 @@ export function ScoreStrip({
   bowlingTeamName?: string;
   celebration?: LiveCelebration | null;
 }) {
+  const [pushEnabled, setPushEnabled] = useState(false);
+
+  const togglePush = async () => {
+    if (!matchId || !('serviceWorker' in navigator) || !('Notification' in window)) return;
+    try {
+      const reg = await navigator.serviceWorker.ready;
+      if (pushEnabled) {
+        const sub = await reg.pushManager.getSubscription();
+        if (sub) {
+          await apiFetch(`/api/matches/${matchId}/push/unsubscribe`, {
+            method: 'POST',
+            body: JSON.stringify({ endpoint: sub.endpoint }),
+          });
+          await sub.unsubscribe();
+        }
+        setPushEnabled(false);
+        return;
+      }
+      const perm = await Notification.requestPermission();
+      if (perm !== 'granted') return;
+      const { publicKey } = await apiFetch<{ publicKey: string | null }>(`/api/matches/${matchId}/push/vapid-public-key`);
+      if (!publicKey) return;
+      const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: publicKey });
+      const json = sub.toJSON();
+      await apiFetch(`/api/matches/${matchId}/push/subscribe`, {
+        method: 'POST',
+        body: JSON.stringify({ endpoint: sub.endpoint, keys: json.keys }),
+      });
+      setPushEnabled(true);
+    } catch {
+      // Keep app usable if push is denied or unsupported
+    }
+  };
   if (!latestBall) {
     return (
       <div className="border-b border-[var(--border)] bg-[var(--surface)] p-4">
@@ -58,6 +96,16 @@ export function ScoreStrip({
         </div>
 
         <div className="flex items-center gap-1.5 flex-wrap">
+          {matchId && 'Notification' in window && (
+            <button
+              type="button"
+              onClick={() => void togglePush()}
+              title={pushEnabled ? 'Disable wicket alerts' : 'Enable wicket alerts'}
+              className="p-1.5 border border-[var(--border)] rounded-[4px] mr-1"
+            >
+              {pushEnabled ? <BellOff size={13} /> : <Bell size={13} />}
+            </button>
+          )}
           {currentOverBalls.map((b) => {
             const label = b.wicket
               ? 'W'

@@ -1,5 +1,7 @@
 import { EventEmitter } from 'node:events';
 import type { Ball } from '@krikbuzz/shared';
+import { env } from '../config/env.js';
+import { RedisEventBus } from './redisEventBus.js';
 
 export type BusEvent =
   | { type: 'ball'; matchId: string; payload: Ball }
@@ -16,9 +18,17 @@ export type BusEvent =
   | { type: 'innings_complete'; matchId: string; payload: unknown }
   | { type: 'match_complete'; matchId: string; payload: unknown };
 
+export interface EventBusStatus {
+  mode: 'memory' | 'redis';
+  ready: boolean;
+  errorCount: number;
+  lastError: string | null;
+}
+
 export interface EventBus {
   publish(event: BusEvent): void;
   subscribe(handler: (event: BusEvent) => void): () => void;
+  getStatus(): EventBusStatus;
 }
 
 export class InMemoryEventBus implements EventBus {
@@ -26,6 +36,10 @@ export class InMemoryEventBus implements EventBus {
 
   constructor() {
     this.emitter.setMaxListeners(500);
+  }
+
+  getStatus(): EventBusStatus {
+    return { mode: 'memory', ready: true, errorCount: 0, lastError: null };
   }
 
   publish(event: BusEvent): void {
@@ -40,4 +54,6 @@ export class InMemoryEventBus implements EventBus {
   }
 }
 
-export const eventBus: EventBus = new InMemoryEventBus();
+export const eventBus: EventBus = env.REDIS_URL
+  ? new RedisEventBus(env.REDIS_URL)
+  : new InMemoryEventBus();

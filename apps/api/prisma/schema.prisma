@@ -298,3 +298,70 @@ model PostMatchPresentation {
   @@index([matchId])
   @@map("post_match_presentations")
 }
+
+model PushSubscription {
+  id        String   @id @default(uuid()) @db.Uuid
+  matchId   String
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([matchId])
+  @@map("push_subscriptions")
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  PAST_DUE
+  CANCELLED
+  EXPIRED
+}
+
+model UserSubscription {
+  id                 String             @id @default(uuid()) @db.Uuid
+  userId             String             @unique @db.Uuid
+  planCode           String             @default("FREE")
+  status             SubscriptionStatus @default(ACTIVE)
+  currentPeriodStart DateTime           @default(now()) @db.Timestamptz(6)
+  currentPeriodEnd   DateTime?          @db.Timestamptz(6)
+  gracePeriodEnd     DateTime?          @db.Timestamptz(6)
+  cancelAtPeriodEnd  Boolean            @default(false)
+  provider           String?
+  providerSubId      String?
+  createdAt          DateTime           @default(now()) @db.Timestamptz(6)
+  updatedAt          DateTime           @updatedAt @db.Timestamptz(6)
+
+  @@index([planCode, status])
+  @@map("user_subscriptions")
+}
+
+model PaymentTransaction {
+  id                String   @id @default(uuid()) @db.Uuid
+  userId            String   @db.Uuid
+  planCode          String
+  amountPaise       Int
+  currency          String   @default("INR")
+  status            String
+  provider          String
+  providerOrderId   String?
+  providerPaymentId String?
+  idempotencyKey    String   @unique
+  metadata          Json?
+  createdAt         DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([userId, createdAt])
+  @@map("payment_transactions")
+}
+
+model PaymentWebhookEvent {
+  id        String   @id @default(uuid()) @db.Uuid
+  provider  String
+  eventId   String   @unique
+  eventType String
+  payload   Json
+  processed Boolean  @default(false)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  @@map("payment_webhook_events")
+}

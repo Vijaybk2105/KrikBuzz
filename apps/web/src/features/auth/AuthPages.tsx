@@ -63,6 +63,10 @@ export function LoginPage({ onAuth }: { onAuth: () => void }) {
         <Link to="/signup" className="underline">
           Create an account
         </Link>
+        {' · '}
+        <Link to="/" className="underline">
+          Continue as Guest
+        </Link>
       </p>
     </div>
   );

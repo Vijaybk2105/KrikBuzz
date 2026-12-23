@@ -66,7 +66,8 @@ describe('Phase 1: Health & Auth', () => {
     expect(res.body).toEqual({
       status: 'ok',
       db: 'up',
-      simulator: { running: false, lastSeq: 0, lastBallAt: null },
+      redis: { mode: 'memory', ready: true, errorCount: 0, lastError: null },
+      simulator: { running: false, degraded: false, lastSeq: 0, lastBallAt: null },
     });
   });
 

@@ -13,8 +13,12 @@ import { prisma } from '../db/prisma.js';
 import { eventBus } from '../events/eventBus.js';
 import { generateTemplateCommentary } from './commentary.js';
 import { generatePostMatchPresentation } from './presentation.js';
+import { generateInningsSummary } from './inningsSummary.js';
+import { sendWicketPush } from './push.js';
 
 const LEASE_TTL_MS = 10_000;
+const MAX_RETRIES = 5;
+const DEGRADED_PROBE_MS = 15_000;
 
 export class MatchSimulator {
   private readonly matchId: string;
@@ -25,6 +29,9 @@ export class MatchSimulator {
   }
   private timer: NodeJS.Timeout | null = null;
   private running = false;
+  private inFlight = false;
+  private degraded = false;
+  private consecutiveFailures = 0;
   private lastSeq = 0;
   private lastBallAt: string | null = null;
 
@@ -40,6 +47,7 @@ export class MatchSimulator {
   getStatus() {
     return {
       running: this.running,
+      degraded: this.degraded,
       lastSeq: this.lastSeq,
       lastBallAt: this.lastBallAt,
     };
@@ -48,9 +56,25 @@ export class MatchSimulator {
   async start(): Promise<void> {
     if (this.running) return;
     this.running = true;
-    await this.recoverOrInit();
+    try {
+      await this.recoverOrInit();
+    } catch (err) {
+      this.consecutiveFailures += 1;
+      this.degraded = true;
+      logger.error(
+        {
+          operation: 'simulator_start',
+          matchId: this.matchId,
+          attempt: this.consecutiveFailures,
+          errorName: (err as Error).name,
+          errorCode: (err as { code?: string }).code,
+          message: (err as Error).message,
+        },
+        'Simulator initial recovery failed; entering degraded probe mode',
+      );
+    }
     this.scheduleNext(0);
-    logger.info({ holderId: this.holderId }, 'Simulator started');
+    logger.info({ holderId: this.holderId, matchId: this.matchId }, 'Simulator started');
   }
 
   async stop(): Promise<void> {
@@ -84,19 +108,61 @@ export class MatchSimulator {
   }
 
   private scheduleNext(delayMs: number) {
-    if (!this.running) return;
-    const started = Date.now();
+    if (!this.running || this.timer) return;
     this.timer = setTimeout(async () => {
-      if (!this.running) return;
+      this.timer = null;
+      if (!this.running || this.inFlight) return;
+      this.inFlight = true;
+      const started = Date.now();
+      let nextDelay = env.TICK_MS;
+
       try {
+        if (this.consecutiveFailures > 0) {
+          await this.recoverOrInit();
+        }
         await this.tick();
+        if (this.degraded || this.consecutiveFailures > 0) {
+          logger.info(
+            { operation: 'simulator_recovery', matchId: this.matchId, previousFailures: this.consecutiveFailures },
+            'Simulator recovered and resumed normal ticks',
+          );
+        }
+        this.consecutiveFailures = 0;
+        this.degraded = false;
+        const elapsed = Date.now() - started;
+        nextDelay = Math.max(10, env.TICK_MS - elapsed);
       } catch (err) {
-        logger.error({ err }, 'Simulator tick error');
+        this.consecutiveFailures += 1;
+        if (this.consecutiveFailures >= MAX_RETRIES) {
+          this.degraded = true;
+          nextDelay = DEGRADED_PROBE_MS;
+        } else {
+          const base = Math.min(DEGRADED_PROBE_MS, 500 * Math.pow(2, this.consecutiveFailures - 1));
+          const jitter = Math.floor(Math.random() * 300);
+          nextDelay = base + jitter;
+        }
+        const e = err as { name?: string; code?: string; message?: string; cause?: { message?: string } };
+        logger.error(
+          {
+            operation: 'simulator_tick',
+            matchId: this.matchId,
+            attempt: this.consecutiveFailures,
+            delayMs: nextDelay,
+            degraded: this.degraded,
+            errorName: e.name,
+            errorCode: e.code,
+            message: e.message,
+            cause: e.cause?.message,
+          },
+          'Simulator tick error',
+        );
+      } finally {
+        this.inFlight = false;
       }
-      if (!this.running) return;
-      const elapsed = Date.now() - started;
-      const nextDelay = Math.max(10, env.TICK_MS - elapsed);
-      this.scheduleNext(nextDelay);
+
+      if (this.running) {
+        this.scheduleNext(nextDelay);
+      }
     }, delayMs);
   }
 
@@ -194,6 +260,19 @@ export class MatchSimulator {
         if (lastDelivery) {
           this.state = lastDelivery.stateAfter as unknown as InningsState;
           this.lastBallAt = lastDelivery.createdAt.toISOString();
+          const intr = await prisma.matchInterruption.findFirst({
+            where: {
+              matchId: this.matchId,
+              gameId: game.id,
+              innings: activeInnings.number,
+              oversLost: { gt: 0 },
+            },
+            orderBy: { createdAt: 'desc' },
+          });
+          if (intr) {
+            const revisedMaxOvers = Math.max(5, 20 - intr.oversLost);
+            this.applyDlsOverride(revisedMaxOvers, intr.revisedTarget);
+          }
           return;
         }
       }
@@ -334,6 +413,7 @@ export class MatchSimulator {
         const teamA = teams[0]!;
         const teamB = teams[1]!;
         eventBus.publish({ type: 'innings_complete', matchId: this.matchId, payload: { innings: 1, runs: this.state.runs } });
+        void generateInningsSummary(this.currentGameId, this.matchId, 1, this.lastSeq);
         await this.startInnings(2, teamB, teamA, this.state.runs + 1);
       } else {
         const completedGameId = this.currentGameId;
@@ -342,6 +422,7 @@ export class MatchSimulator {
           data: { status: 'COMPLETED' },
         });
         eventBus.publish({ type: 'match_complete', matchId: this.matchId, payload: { gameId: completedGameId } });
+        void generateInningsSummary(completedGameId, this.matchId, 2, this.lastSeq);
         void generatePostMatchPresentation(completedGameId, this.matchId);
         await this.startNewGame();
       }
@@ -349,6 +430,10 @@ export class MatchSimulator {
     }
 
     const prevState = this.state;
+    if (prevState.legalBalls >= prevState.maxOvers * 6) {
+      this.state = { ...prevState, isComplete: true };
+      return;
+    }
     const over = Math.floor(prevState.legalBalls / 6);
     const bowlerIds = Object.keys(prevState.bowlers).filter((id) => id !== prevState.bowlerId);
     const rng = createSeededRng(this.currentSeed, prevState.number, this.deliveryIndex);
@@ -373,6 +458,20 @@ export class MatchSimulator {
     const committed = await prisma.$transaction(async (tx) => {
       const lease = await tx.simulatorLease.findUnique({ where: { matchId: this.matchId } });
       if (!lease || lease.holderId !== this.holderId) {
+        return null;
+      }
+
+      // Idempotency guard: if a prior commit succeeded before a connection drop, do not duplicate
+      const existingDelivery = await tx.delivery.findUnique({
+        where: {
+          inningsId_over_deliveryIndex: {
+            inningsId: this.currentInningsId!,
+            over,
+            deliveryIndex: this.deliveryIndex,
+          },
+        },
+      });
+      if (existingDelivery) {
         return null;
       }
 
@@ -497,6 +596,13 @@ export class MatchSimulator {
     this.lastBallAt = committed.timestamp;
 
     eventBus.publish({ type: 'ball', matchId: this.matchId, payload: committed });
+    if (committed.wicket) {
+      void sendWicketPush(this.matchId, {
+        title: `WICKET! (${this.matchId})`,
+        body: `${committed.wicket.playerOut.name} (${committed.wicket.type}) • ${committed.score.runs}/${committed.score.wickets} (${committed.score.overs})`,
+        seq: committed.seq,
+      });
+    }
   }
 }
 

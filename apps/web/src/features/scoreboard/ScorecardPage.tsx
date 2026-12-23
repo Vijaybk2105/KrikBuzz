@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { apiFetch } from '../../lib/api';
 
@@ -36,18 +37,87 @@ interface InningsScorecard {
 }
 
 export function ScorecardPage({ matchId }: { matchId: string }) {
+  const [isOffline, setIsOffline] = useState(!navigator.onLine);
+  const cacheKey = `krikbuzz-scorecard-${matchId}`;
+
+  useEffect(() => {
+    const onOnline = () => setIsOffline(false);
+    const onOffline = () => setIsOffline(true);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, []);
+
   const { data, isLoading } = useQuery({
     queryKey: ['scorecard', matchId],
-    queryFn: () => apiFetch<{ scorecard: InningsScorecard[] }>(`/api/matches/${matchId}/scorecard`),
-    refetchInterval: 4000,
+    queryFn: async () => {
+      const res = await apiFetch<{ scorecard: InningsScorecard[] }>(`/api/matches/${matchId}/scorecard`);
+      try {
+        localStorage.setItem(cacheKey, JSON.stringify({ scorecard: res.scorecard, updatedAt: new Date().toISOString() }));
+      } catch {
+        // Ignore storage quota errors
+      }
+      return res;
+    },
+    refetchInterval: isOffline ? false : 4000,
   });
 
-  if (isLoading) return <div className="p-4 text-sm text-[var(--muted)]">Loading scorecard...</div>;
-  if (!data?.scorecard.length) return <div className="p-4 text-sm text-[var(--muted)]">No innings data yet.</div>;
+  const { data: summariesData } = useQuery({
+    queryKey: ['innings-summaries', matchId],
+    queryFn: () =>
+      apiFetch<{ summaries: Array<{ innings: number; highlights: string[] }> }>(
+        `/api/matches/${matchId}/innings-summaries`,
+      ),
+    enabled: !isOffline,
+    refetchInterval: 10_000,
+  });
+
+  let displayScorecard = data?.scorecard;
+  let cachedAt: string | null = null;
+  if (!displayScorecard && isOffline) {
+    try {
+      const raw = localStorage.getItem(cacheKey);
+      if (raw) {
+        const parsed = JSON.parse(raw) as { scorecard: InningsScorecard[]; updatedAt: string };
+        displayScorecard = parsed.scorecard;
+        cachedAt = parsed.updatedAt;
+      }
+    } catch {
+      // Ignore parse error
+    }
+  }
+
+  if (isLoading && !displayScorecard) return <div className="p-4 text-sm text-[var(--muted)]">Loading scorecard...</div>;
+  if (!displayScorecard?.length) return <div className="p-4 text-sm text-[var(--muted)]">No innings data yet.</div>;
 
   return (
     <div className="max-w-5xl mx-auto p-4 space-y-6">
-      {data.scorecard.map((inn) => (
+      {isOffline && (
+        <div className="border border-[var(--gold)] bg-[var(--surface)] px-3 py-2 rounded-[4px] text-xs text-[var(--gold)]">
+          Offline mode — showing cached scorecard{cachedAt ? ` (last updated ${new Date(cachedAt).toLocaleTimeString()})` : ''}.
+        </div>
+      )}
+
+      {summariesData && summariesData.summaries.length > 0 && (
+        <div className="border border-[var(--border)] bg-[var(--surface)] p-4 rounded-[4px] space-y-2">
+          <h2 className="font-score text-lg font-bold text-[var(--emerald)]">AI INNINGS HIGHLIGHTS</h2>
+          {summariesData.summaries.map((s) => (
+            <div key={s.innings} className="text-xs space-y-1">
+              <div className="font-semibold">Innings {s.innings}:</div>
+              <ul className="list-disc pl-4 space-y-0.5 text-[var(--muted)]">
+                {s.highlights.map((h, i) => (
+                  <li key={i}>{h}</li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {displayScorecard.map((inn) => (
         <div key={inn.number} className="border border-[var(--border)] bg-[var(--surface)] rounded-[4px] overflow-hidden">
           <div className="px-4 py-3 border-b border-[var(--border)] flex justify-between items-center">
             <h2 className="font-score text-xl font-bold">

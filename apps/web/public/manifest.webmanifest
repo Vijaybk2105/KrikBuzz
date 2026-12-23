@@ -1,0 +1,16 @@
+{
+  "name": "KrikBuzz Live",
+  "short_name": "KrikBuzz",
+  "description": "Every Ball. Every Fan. Every Moment.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0B1220",
+  "theme_color": "#0B1220",
+  "icons": [
+    {
+      "src": "/vite.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

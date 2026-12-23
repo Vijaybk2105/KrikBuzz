@@ -22,6 +22,11 @@ const EnvSchema = z.object({
   GEMINI_MODEL: z.string().default('gemini-2.5-flash'),
   AI_RPM: z.coerce.number().int().positive().default(10),
   AI_RPD: z.coerce.number().int().positive().default(200),
+  REDIS_URL: z.string().optional().default(''),
+  VAPID_PUBLIC_KEY: z.string().optional().default(''),
+  VAPID_PRIVATE_KEY: z.string().optional().default(''),
+  VAPID_SUBJECT: z.string().default('mailto:admin@krikbuzz.live'),
+  PAYMENT_WEBHOOK_SECRET: z.string().optional().default(''),
 });
 
 const parsed = EnvSchema.safeParse(process.env);

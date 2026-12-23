@@ -6,6 +6,7 @@ import { AppError } from '../middleware/errorHandler.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { eventBus } from '../events/eventBus.js';
 import { simulator } from '../services/simulator.js';
+import { env } from '../config/env.js';
 
 export const enhancementsRouter = Router();
 
@@ -253,6 +254,79 @@ enhancementsRouter.post('/:id/weather', requireAuth, requireRole('ADMIN'), async
       res.status(200).json({ interruption: updated });
       return;
     }
+  } catch (err) {
+    next(err);
+  }
+});
+
+enhancementsRouter.get('/:id/innings-summaries', async (req, res, next) => {
+  try {
+    const matchId = String(req.params.id);
+    const match = await prisma.match.findUnique({ where: { id: matchId } });
+    if (!match || !match.currentGameId) {
+      throw new AppError(404, 'MATCH_NOT_FOUND', 'Match not found');
+    }
+
+    const insights = await prisma.insight.findMany({
+      where: { gameId: match.currentGameId, type: 'OVER_SUMMARY' },
+      orderBy: { seq: 'asc' },
+    });
+
+    const summaries = insights
+      .map((i) => {
+        const f = i.facts as { inningsNumber?: number; highlights?: string[] };
+        if (!f.inningsNumber || !Array.isArray(f.highlights)) return null;
+        return { innings: f.inningsNumber, highlights: f.highlights };
+      })
+      .filter((x): x is { innings: number; highlights: string[] } => Boolean(x));
+
+    res.status(200).json({ matchId, summaries });
+  } catch (err) {
+    next(err);
+  }
+});
+
+enhancementsRouter.get('/:id/push/vapid-public-key', (_req, res) => {
+  res.status(200).json({ publicKey: env.VAPID_PUBLIC_KEY || null });
+});
+
+const PushSubscribeSchema = z.object({
+  endpoint: z.string().url(),
+  keys: z.object({
+    p256dh: z.string().min(1),
+    auth: z.string().min(1),
+  }),
+});
+
+enhancementsRouter.post('/:id/push/subscribe', requireAuth, async (req, res, next) => {
+  try {
+    const matchId = String(req.params.id);
+    const body = PushSubscribeSchema.parse(req.body);
+    await prisma.pushSubscription.upsert({
+      where: { endpoint: body.endpoint },
+      create: {
+        matchId,
+        endpoint: body.endpoint,
+        p256dh: body.keys.p256dh,
+        auth: body.keys.auth,
+      },
+      update: {
+        matchId,
+        p256dh: body.keys.p256dh,
+        auth: body.keys.auth,
+      },
+    });
+    res.status(201).json({ subscribed: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
+enhancementsRouter.post('/:id/push/unsubscribe', requireAuth, async (req, res, next) => {
+  try {
+    const { endpoint } = z.object({ endpoint: z.string().url() }).parse(req.body);
+    await prisma.pushSubscription.deleteMany({ where: { endpoint } });
+    res.status(200).json({ subscribed: false });
   } catch (err) {
     next(err);
   }
