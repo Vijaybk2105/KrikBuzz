@@ -2,6 +2,10 @@
 
 ## 1. System Architecture Diagram
 
+![KrikBuzz Live — System & Deployment Architecture](docs/images/krikbuzz-system-architecture.jpg)
+
+![KrikBuzz Live — Real-Time Delivery & Replay Pipeline](docs/images/krikbuzz-realtime-pipeline.jpg)
+
 ```mermaid
 flowchart LR
   subgraph Client["Frontend (Vercel — React + Vite)"]

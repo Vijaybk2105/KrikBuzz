@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Cobalt rounded badge -->
+    <path
+        android:fillColor="#1D4ED8"
+        android:pathData="M34,26 L74,26 A8,8 0 0,1 82,34 L82,74 A8,8 0 0,1 74,82 L34,82 A8,8 0 0,1 26,74 L26,34 A8,8 0 0,1 34,26 Z" />
+    <!-- Emerald live cricket stumps -->
+    <path
+        android:fillColor="#10B981"
+        android:pathData="M42,40 L46,40 L46,70 L42,70 Z" />
+    <path
+        android:fillColor="#10B981"
+        android:pathData="M52,40 L56,40 L56,70 L52,70 Z" />
+    <path
+        android:fillColor="#10B981"
+        android:pathData="M62,40 L66,40 L66,70 L62,70 Z" />
+    <!-- Bails -->
+    <path
+        android:fillColor="#F4F8FD"
+        android:pathData="M41,37 L54,37 L54,40 L41,40 Z" />
+    <path
+        android:fillColor="#F4F8FD"
+        android:pathData="M55,37 L67,37 L67,40 L55,40 Z" />
+    <!-- Cricket ball highlight -->
+    <path
+        android:fillColor="#F4F8FD"
+        android:pathData="M68,61 m-7,0 a7,7 0 1,0 14,0 a7,7 0 1,0 -14,0" />
+    <path
+        android:fillColor="#EF4444"
+        android:pathData="M68,61 m-5,0 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0" />
+</vector>

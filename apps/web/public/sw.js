@@ -1,5 +1,5 @@
-const CACHE_NAME = 'krikbuzz-shell-v2';
-const SHELL_ASSETS = ['/', '/index.html', '/manifest.webmanifest'];
+const CACHE_NAME = 'krikbuzz-shell-v3';
+const SHELL_ASSETS = ['/manifest.webmanifest'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -26,7 +26,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
   event.respondWith(
-    fetch(event.request)
+    fetch(event.request.mode === 'navigate' ? new Request(event.request, { cache: 'no-cache' }) : event.request)
       .then((res) => {
         if (res.ok && url.origin === self.location.origin) {
           const clone = res.clone();
