@@ -23,7 +23,7 @@ const chatLimiter = rateLimit({
   },
 });
 
-chatRouter.post('/:id/chat', requireAuth, requireRole('FAN'), chatLimiter, async (req, res, next) => {
+chatRouter.post('/:id/chat', requireAuth, requireRole('FAN', 'ADMIN'), chatLimiter, async (req, res, next) => {
   try {
     const matchId = String(req.params.id);
     const { message } = ChatMessageInputSchema.parse(req.body);

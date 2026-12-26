@@ -4,6 +4,9 @@ import {
   createSeededRng,
   formatOvers,
   generateNextDelivery,
+  getBallInOver,
+  getDeliveryDisplayLabel,
+  isLegalDelivery,
   type Ball,
   type InningsState,
 } from '@krikbuzz/shared';
@@ -444,9 +447,14 @@ export class MatchSimulator {
     const { input, descriptors } = generateNextDelivery(prevState, batRating, bowlRating, rng, nextBowlerId);
     const nextState = applyDelivery(prevState, input);
 
-    const ballInOver = nextState.legalBalls % 6 === 0 && nextState.legalBalls > prevState.legalBalls
-      ? 6
-      : nextState.legalBalls % 6;
+    const isLegal = isLegalDelivery(input.extraType);
+    const ballInOver = getBallInOver(prevState.legalBalls, isLegal);
+    const displayLabel = getDeliveryDisplayLabel({
+      over,
+      ball: ballInOver,
+      isLegal,
+      extraType: input.extraType,
+    });
 
     const strikerName = this.playerNames.get(prevState.strikerId) ?? 'Batter';
     const nonStrikerName = this.playerNames.get(prevState.nonStrikerId) ?? 'Non-Striker';
@@ -559,6 +567,7 @@ export class MatchSimulator {
         innings: nextState.number,
         over,
         ball: ballInOver,
+        displayLabel,
         striker: { id: prevState.strikerId, name: strikerName },
         nonStriker: { id: prevState.nonStrikerId, name: nonStrikerName },
         bowler: { id: prevState.bowlerId, name: bowlerName },
@@ -631,6 +640,14 @@ class SimulatorManager {
 
   getStatus() {
     return this.get('demo').getStatus();
+  }
+
+  getAllStatuses() {
+    const out: Record<string, ReturnType<MatchSimulator['getStatus']>> = {};
+    for (const [id, sim] of this.instances.entries()) {
+      out[id] = sim.getStatus();
+    }
+    return out;
   }
 }
 

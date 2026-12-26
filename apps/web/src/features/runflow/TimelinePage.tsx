@@ -8,6 +8,9 @@ interface TimelineEvent {
   innings: number;
   over: number;
   ball: number;
+  isLegal?: boolean;
+  extraType?: string | null;
+  displayLabel?: string;
   eventType: string;
   score: string;
   playerName: string;
@@ -128,9 +131,17 @@ export function TimelinePage({ matchId }: { matchId: string }) {
           <div className="divide-y divide-[var(--border)] border border-[var(--border)] bg-[var(--surface)] rounded-[4px]">
             {timelineData.events.map((ev) => (
               <div key={ev.id} className={`p-3 text-xs ${markerClass(ev.eventType)}`}>
-                <div className="flex justify-between items-center mb-1">
-                  <span className="font-score font-bold text-sm">
-                    Inn {ev.innings} • {ev.over}.{ev.ball} • {ev.eventType}
+                <div className="flex justify-between items-center mb-1 gap-2">
+                  <span className="font-score font-bold text-sm flex items-center gap-1.5 flex-wrap">
+                    <span>Inn {ev.innings} •</span>
+                    {ev.isLegal === false || ev.extraType === 'WD' || ev.extraType === 'NB' ? (
+                      <span className="text-[11px] px-1.5 py-0.5 rounded-[3px] border border-amber-500/70 bg-amber-500/15 text-amber-700 dark:text-amber-300">
+                        {ev.displayLabel ?? (ev.extraType === 'NB' ? 'NB' : 'WD')}
+                      </span>
+                    ) : (
+                      <span>{ev.displayLabel ?? `${ev.over}.${ev.ball}`}</span>
+                    )}
+                    <span>• {ev.eventType}</span>
                   </span>
                   <span className="font-score font-bold text-[var(--muted)]">{ev.score}</span>
                 </div>

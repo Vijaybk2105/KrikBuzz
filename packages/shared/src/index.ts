@@ -76,6 +76,7 @@ export const BallSchema = z.object({
   innings: z.number().int().min(1).max(2),
   over: z.number().int().min(0),
   ball: z.number().int().min(0).max(6),
+  displayLabel: z.string().optional(),
   striker: PlayerRefSchema,
   nonStriker: PlayerRefSchema,
   bowler: PlayerRefSchema,

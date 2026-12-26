@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import rateLimit from 'express-rate-limit';
 import { CreatePredictionSchema } from '@krikbuzz/shared';
 import { prisma } from '../db/prisma.js';
 import { AppError } from '../middleware/errorHandler.js';
@@ -6,7 +7,24 @@ import { requireAuth, requireRole } from '../middleware/auth.js';
 
 export const predictionsRouter = Router();
 
-predictionsRouter.post('/:id/predictions', requireAuth, requireRole('FAN'), async (req, res, next) => {
+const predictionLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: (_req, res) => {
+    res.status(429).json({
+      error: { code: 'RATE_LIMITED', message: 'Too many prediction attempts. Please wait a moment.' },
+    });
+  },
+});
+
+predictionsRouter.post(
+  '/:id/predictions',
+  requireAuth,
+  requireRole('FAN', 'ADMIN'),
+  predictionLimiter,
+  async (req, res, next) => {
   try {
     const matchId = String(req.params.id);
     const { bucket } = CreatePredictionSchema.parse(req.body);

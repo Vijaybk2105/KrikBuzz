@@ -20,6 +20,7 @@ import { analyticsRouter } from './routes/analytics.js';
 import { enhancementsRouter } from './routes/enhancements.js';
 import { timelineRouter } from './routes/timeline.js';
 import { subscriptionsRouter } from './routes/subscriptions.js';
+import { adminRouter } from './routes/admin.js';
 import { AppError, errorHandler } from './middleware/errorHandler.js';
 
 export function createApp() {
@@ -71,6 +72,7 @@ export function createApp() {
   app.use('/api/matches', enhancementsRouter);
   app.use('/api/matches', timelineRouter);
   app.use('/api/subscriptions', subscriptionsRouter);
+  app.use('/api/admin', adminRouter);
 
   app.use((_req, _res, next) => {
     next(new AppError(404, 'NOT_FOUND', 'Route not found'));

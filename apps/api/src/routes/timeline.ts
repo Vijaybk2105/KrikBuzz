@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { formatOvers, type InningsState } from '@krikbuzz/shared';
+import { formatOvers, getDeliveryDisplayLabel, type ExtraType, type InningsState } from '@krikbuzz/shared';
 import { prisma } from '../db/prisma.js';
 import { AppError } from '../middleware/errorHandler.js';
 import { aiService } from '../services/ai.js';
@@ -52,7 +52,15 @@ timelineRouter.get('/:id/timeline', async (req, res, next) => {
         seq: Number(d.seq),
         innings: d.innings.number,
         over: d.over,
-        ball: d.ball,
+        ball: d.isLegal ? d.ball : 0,
+        isLegal: d.isLegal,
+        extraType: d.extraType,
+        displayLabel: getDeliveryDisplayLabel({
+          over: d.over,
+          ball: d.ball,
+          isLegal: d.isLegal,
+          extraType: (d.extraType as ExtraType | null) ?? null,
+        }),
         eventType,
         score: `${s.runs}/${s.wickets} (${formatOvers(s.legalBalls)})`,
         playerName: playerMap.get(d.strikerId) ?? 'Batter',
@@ -76,9 +84,11 @@ timelineRouter.get('/:id/timeline', async (req, res, next) => {
       timestamp: w.createdAt.toISOString(),
     }));
 
-    let events = [...deliveryEvents, ...weatherEvents].sort(
-      (a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp),
-    );
+    let events = [...deliveryEvents, ...weatherEvents].sort((a, b) => {
+      const timeDiff = Date.parse(b.timestamp) - Date.parse(a.timestamp);
+      if (timeDiff !== 0) return timeDiff;
+      return b.seq - a.seq;
+    });
 
     if (eventTypeFilter && eventTypeFilter !== 'ALL') {
       events = events.filter((e) => e.eventType === eventTypeFilter);

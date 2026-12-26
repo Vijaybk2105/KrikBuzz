@@ -54,18 +54,18 @@ vi.mock('../src/db/prisma.js', () => ({
           id: 'p1',
           matchId: 'demo',
           gameId: 'g0',
-          winnerName: 'Aurelia Strikers',
+          winnerName: 'Royal Challengers Bengaluru',
           margin: '14 runs',
-          playerOfMatchName: 'Rohan Varma',
-          summary: 'Aurelia Strikers won by 14 runs.',
+          playerOfMatchName: 'Virat Kohli',
+          summary: 'Royal Challengers Bengaluru won by 14 runs.',
           createdAt: new Date('2026-12-23T10:00:00.000Z'),
         },
       ]),
     },
     team: {
       findMany: vi.fn(async () => [
-        { id: 't1', name: 'Aurelia Strikers', shortName: 'AST', color: '#0EA5E9', _count: { players: 11 } },
-        { id: 't2', name: 'Zephyr Titans', shortName: 'ZPT', color: '#F59E0B', _count: { players: 11 } },
+        { id: 't1', name: 'Royal Challengers Bengaluru', shortName: 'RCB', color: '#EC1C24', _count: { players: 11 } },
+        { id: 't2', name: 'Chennai Super Kings', shortName: 'CSK', color: '#FACC15', _count: { players: 11 } },
       ]),
     },
   },
@@ -82,7 +82,7 @@ describe('Phase Three Stage 1: Home & Match Centre', () => {
   it('GET /api/home returns demo disclosure, live matches, empty upcoming, results, and featured teams', async () => {
     const res = await request(app).get('/api/home');
     expect(res.status).toBe(200);
-    expect(res.body.dataSource).toBe('DEMO_SIMULATION');
+    expect(res.body.dataSource).toBe('IPL_2025_SIMULATION');
     expect(res.body.liveMatches).toHaveLength(1);
     expect(res.body.liveMatches[0].isDemo).toBe(true);
     expect(res.body.liveMatches[0].score.overs).toBe('17.0');

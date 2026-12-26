@@ -7,15 +7,24 @@ process.env.NODE_ENV = 'test';
 
 vi.mock('../src/db/prisma.js', () => ({
   prisma: {
+    match: {
+      findMany: vi.fn(async () => [{ team1Id: 't1', team2Id: 't2' }]),
+    },
+    team: {
+      findMany: vi.fn(async () => [
+        { id: 't1', name: 'Royal Challengers Bengaluru' },
+        { id: 't2', name: 'Chennai Super Kings' },
+      ]),
+    },
     postMatchPresentation: {
       findMany: vi.fn(async () => [
         {
           id: 'r1',
           matchId: 'demo',
-          winnerName: 'Aurelia Strikers',
+          winnerName: 'Royal Challengers Bengaluru',
           margin: '12 runs',
-          summary: 'Aurelia Strikers won by 12 runs.',
-          playerOfMatchName: 'Rohan Varma',
+          summary: 'Royal Challengers Bengaluru won by 12 runs.',
+          playerOfMatchName: 'Virat Kohli',
           createdAt: new Date('2026-12-23T10:00:00.000Z'),
         },
       ]),

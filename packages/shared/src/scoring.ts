@@ -89,6 +89,23 @@ export function isLegalDelivery(extraType: ExtraType | null): boolean {
   return extraType !== 'WD' && extraType !== 'NB';
 }
 
+export function getBallInOver(prevLegalBalls: number, isLegal: boolean): number {
+  if (!isLegal) return 0;
+  return (prevLegalBalls % 6) + 1;
+}
+
+export function getDeliveryDisplayLabel(delivery: {
+  over: number;
+  ball: number;
+  isLegal: boolean;
+  extraType: ExtraType | null;
+}): string {
+  if (!delivery.isLegal || delivery.extraType === 'WD' || delivery.extraType === 'NB') {
+    return delivery.extraType === 'NB' ? 'NB' : delivery.extraType === 'WD' ? 'WD' : 'EXTRA';
+  }
+  return `${delivery.over}.${delivery.ball}`;
+}
+
 export function isAllowedDismissal(
   dismissalType: DismissalType,
   extraType: ExtraType | null,

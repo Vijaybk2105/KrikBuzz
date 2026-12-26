@@ -1,7 +1,25 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
-import { Moon, Sun, Home, Radio, ClipboardList, Users, Clock } from 'lucide-react';
+import {
+  Moon,
+  Sun,
+  Home,
+  Radio,
+  ClipboardList,
+  Users,
+  Clock,
+  Calendar,
+  Trophy,
+  Newspaper,
+  BarChart3,
+  Search,
+  GitCompare,
+  Sparkles,
+  Shield,
+  Menu,
+  X,
+} from 'lucide-react';
 import type { UserPublic } from '@krikbuzz/shared';
 import { apiFetch, fetchMe, setToken } from './lib/api';
 import { useMatchStream } from './hooks/useMatchStream';
@@ -13,6 +31,7 @@ import { ChatPanel } from './features/chat/ChatPanel';
 import { AskPanel } from './features/ask/AskPanel';
 import { RainDelayBanner } from './features/scoreboard/RainDelayBanner';
 import { MatchCentrePage } from './features/scoreboard/MatchCentrePage';
+import { CricketAnimation } from './components/CricketAnimation';
 
 const AnalyticsPanel = lazy(() => import('./features/runflow/AnalyticsPanel').then((m) => ({ default: m.AnalyticsPanel })));
 
@@ -35,15 +54,15 @@ const RankingsPage = lazy(() => import('./features/discovery/RankingsPage').then
 
 function MatchSubNav({ id }: { id: string }) {
   return (
-    <div className="border-b border-[var(--border)] bg-[var(--bg)] px-4 py-2">
-      <div className="max-w-6xl mx-auto flex items-center gap-4 text-xs overflow-x-auto">
-        <Link to={`/match/${id}`} className="hover:underline whitespace-nowrap">Overview</Link>
-        <Link to={`/match/${id}/scorecard`} className="hover:underline whitespace-nowrap">Scorecard</Link>
-        <Link to={`/match/${id}/squads`} className="hover:underline whitespace-nowrap">Squads</Link>
-        <Link to={`/match/${id}/staff`} className="hover:underline whitespace-nowrap">Coaching Staff</Link>
-        <Link to={`/match/${id}/timeline`} className="hover:underline whitespace-nowrap">Match Timeline</Link>
-        <Link to={`/match/${id}/compare`} className="hover:underline whitespace-nowrap">Player Comparison</Link>
-        <Link to={`/match/${id}/presentation`} className="hover:underline whitespace-nowrap">Post-Match</Link>
+    <div className="border-b border-[var(--border)] bg-[var(--bg)] px-3 sm:px-4 py-1.5">
+      <div className="max-w-6xl mx-auto flex items-center gap-3 sm:gap-4 text-xs overflow-x-auto">
+        <Link to={`/match/${id}`} className="py-1.5 hover:underline whitespace-nowrap">Overview</Link>
+        <Link to={`/match/${id}/scorecard`} className="py-1.5 hover:underline whitespace-nowrap">Scorecard</Link>
+        <Link to={`/match/${id}/squads`} className="py-1.5 hover:underline whitespace-nowrap">Squads</Link>
+        <Link to={`/match/${id}/staff`} className="py-1.5 hover:underline whitespace-nowrap">Coaching Staff</Link>
+        <Link to={`/match/${id}/timeline`} className="py-1.5 hover:underline whitespace-nowrap">Match Timeline</Link>
+        <Link to={`/match/${id}/compare`} className="py-1.5 hover:underline whitespace-nowrap">Player Comparison</Link>
+        <Link to={`/match/${id}/presentation`} className="py-1.5 hover:underline whitespace-nowrap">Post-Match</Link>
       </div>
     </div>
   );
@@ -174,8 +193,191 @@ function MobileBottomNav() {
   );
 }
 
+function DesktopSidebar({ user }: { user: UserPublic | null }) {
+  const { pathname } = useLocation();
+  const match = pathname.match(/^\/match\/([^/]+)/);
+  const activeId = match?.[1] ?? 'demo';
+
+  const navGroups = [
+    {
+      heading: 'MATCHES',
+      items: [
+        { to: '/', label: 'Home', icon: Home, active: pathname === '/' },
+        { to: `/match/${activeId}`, label: 'Live Match Centre', icon: Radio, active: pathname === `/match/${activeId}` },
+        { to: '/fixtures', label: 'Fixtures', icon: Calendar, active: pathname === '/fixtures' },
+        { to: '/series', label: 'Series', icon: Trophy, active: pathname.startsWith('/series') },
+        { to: '/standings', label: 'Points Table', icon: BarChart3, active: pathname === '/standings' },
+      ],
+    },
+    {
+      heading: 'EXPLORE',
+      items: [
+        { to: `/match/${activeId}/squads`, label: 'Squads', icon: Users, active: pathname.endsWith('/squads') },
+        { to: `/match/${activeId}/compare`, label: 'Player Comparison', icon: GitCompare, active: pathname.endsWith('/compare') },
+        { to: '/search', label: 'Search', icon: Search, active: pathname === '/search' },
+        { to: '/news', label: 'News & Recaps', icon: Newspaper, active: pathname === '/news' },
+        { to: '/rankings', label: 'Rankings', icon: Trophy, active: pathname === '/rankings' },
+      ],
+    },
+    {
+      heading: 'ACCOUNT',
+      items: [
+        { to: '/pricing', label: 'Plans & Pro', icon: Sparkles, active: pathname === '/pricing' },
+        ...(user?.role === 'ADMIN'
+          ? [{ to: '/admin', label: 'Admin Dashboard', icon: Shield, active: pathname === '/admin' }]
+          : []),
+      ],
+    },
+  ];
+
+  return (
+    <aside className="hidden md:flex md:w-56 md:shrink-0 flex-col border-r border-[var(--border)] bg-[var(--surface-2)] px-3 py-4 gap-5">
+      {navGroups.map((group) => (
+        <div key={group.heading} className="space-y-1">
+          <div className="px-2.5 text-[10px] font-bold tracking-wider text-[var(--muted)]">
+            {group.heading}
+          </div>
+          {group.items.map(({ to, label, icon: Icon, active }) => (
+            <Link
+              key={to}
+              to={to}
+              className={`flex items-center gap-2.5 px-2.5 py-2 rounded-[4px] text-xs font-medium transition-colors ${
+                active
+                  ? 'bg-[var(--primary)] text-white font-semibold'
+                  : 'text-[var(--text)] hover:bg-[var(--hover-bg)]'
+              }`}
+            >
+              <Icon size={15} className={active ? 'text-white' : 'text-[var(--muted)]'} />
+              <span>{label}</span>
+            </Link>
+          ))}
+        </div>
+      ))}
+    </aside>
+  );
+}
+
+function MobileDrawer({
+  open,
+  onClose,
+  user,
+  onLogout,
+}: {
+  open: boolean;
+  onClose: () => void;
+  user: UserPublic | null;
+  onLogout: () => void;
+}) {
+  const { pathname } = useLocation();
+  const match = pathname.match(/^\/match\/([^/]+)/);
+  const activeId = match?.[1] ?? 'demo';
+
+  if (!open) return null;
+
+  const links = [
+    { to: '/', label: 'Home / Match Centre', icon: Home },
+    { to: `/match/${activeId}`, label: 'Live Match Centre', icon: Radio },
+    { to: `/match/${activeId}/scorecard`, label: 'Scorecard', icon: ClipboardList },
+    { to: `/match/${activeId}/squads`, label: 'Squads', icon: Users },
+    { to: `/match/${activeId}/timeline`, label: 'Match Timeline', icon: Clock },
+    { to: `/match/${activeId}/compare`, label: 'Player Comparison', icon: GitCompare },
+    { to: '/fixtures', label: 'Fixtures', icon: Calendar },
+    { to: '/series', label: 'Series', icon: Trophy },
+    { to: '/standings', label: 'Points Table', icon: BarChart3 },
+    { to: '/news', label: 'News & Recaps', icon: Newspaper },
+    { to: '/rankings', label: 'Rankings', icon: Trophy },
+    { to: '/search', label: 'Search', icon: Search },
+    { to: '/pricing', label: 'Plans & Pro', icon: Sparkles },
+    ...(user?.role === 'ADMIN'
+      ? [{ to: '/admin', label: 'Admin Dashboard', icon: Shield }]
+      : []),
+  ];
+
+  return (
+    <div className="md:hidden fixed inset-0 z-50 flex">
+      <div
+        className="fixed inset-0 bg-black/50"
+        onClick={onClose}
+        aria-hidden="true"
+      />
+      <aside className="relative z-10 w-72 max-w-[85vw] h-full bg-[var(--surface)] border-r border-[var(--border)] flex flex-col shadow-xl">
+        <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--border)]">
+          <span className="font-score text-lg font-bold tracking-tight">KrikBuzz Menu</span>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close navigation menu"
+            className="p-2 min-h-[40px] min-w-[40px] flex items-center justify-center rounded-[4px] border border-[var(--border)] hover:bg-[var(--hover-bg)]"
+          >
+            <X size={18} />
+          </button>
+        </div>
+
+        <nav className="flex-1 overflow-y-auto p-3 space-y-1">
+          {links.map(({ to, label, icon: Icon }) => {
+            const active = pathname === to;
+            return (
+              <Link
+                key={to}
+                to={to}
+                onClick={onClose}
+                className={`flex items-center gap-3 px-3 min-h-[44px] rounded-[4px] text-sm font-medium ${
+                  active
+                    ? 'bg-[var(--primary)] text-white font-semibold'
+                    : 'text-[var(--text)] hover:bg-[var(--hover-bg)]'
+                }`}
+              >
+                <Icon size={16} />
+                <span>{label}</span>
+              </Link>
+            );
+          })}
+        </nav>
+
+        <div className="p-3 border-t border-[var(--border)] space-y-2 text-xs">
+          {user ? (
+            <>
+              <div className="text-[var(--muted)] px-1">
+                Signed in as <strong className="text-[var(--text)]">{user.name}</strong> ({user.role})
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  onLogout();
+                  onClose();
+                }}
+                className="w-full min-h-[42px] rounded-[4px] border border-[var(--border)] font-semibold hover:bg-[var(--hover-bg)]"
+              >
+                Logout
+              </button>
+            </>
+          ) : (
+            <div className="grid grid-cols-2 gap-2">
+              <Link
+                to="/login"
+                onClick={onClose}
+                className="flex items-center justify-center min-h-[42px] rounded-[4px] border border-[var(--border)] font-semibold"
+              >
+                Login
+              </Link>
+              <Link
+                to="/signup"
+                onClick={onClose}
+                className="flex items-center justify-center min-h-[42px] rounded-[4px] bg-[var(--primary)] text-white font-semibold"
+              >
+                Sign Up
+              </Link>
+            </div>
+          )}
+        </div>
+      </aside>
+    </div>
+  );
+}
+
 export function App() {
   const [user, setUser] = useState<UserPublic | null>(null);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
     try {
       return document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
@@ -211,60 +413,58 @@ export function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
-        <div className="min-h-screen flex flex-col overflow-x-hidden">
-          <nav className="border-b border-[var(--border)] bg-[var(--surface)] px-4 py-2.5">
-            <div className="max-w-6xl mx-auto flex items-center justify-between gap-2">
-              <div className="flex items-center gap-4">
-                <Link to="/" className="font-score text-xl sm:text-2xl font-bold tracking-tight whitespace-nowrap">
-                  KRIKBUZZ LIVE
+        <div className="min-h-screen flex flex-col overflow-x-hidden bg-[var(--bg)] text-[var(--text)]">
+          <header className="border-b border-[var(--border)] bg-[var(--surface)] px-4 py-2 sticky top-0 z-30">
+            <div className="flex items-center justify-between gap-2 sm:gap-3">
+              <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => setDrawerOpen(true)}
+                  aria-label="Open navigation menu"
+                  className="md:hidden p-2 min-h-[40px] min-w-[40px] flex items-center justify-center border border-[var(--border)] rounded-[4px] hover:bg-[var(--hover-bg)] shrink-0"
+                >
+                  <Menu size={18} />
+                </button>
+                <Link to="/" className="flex items-center gap-2 whitespace-nowrap min-w-0">
+                  <span className="h-7 w-7 rounded-[4px] bg-[var(--primary)] text-white font-score font-bold text-sm flex items-center justify-center shrink-0">
+                    KB
+                  </span>
+                  <span className="font-score text-lg sm:text-2xl font-bold tracking-tight truncate">
+                    KrikBuzz
+                  </span>
                 </Link>
-                <div className="hidden md:flex items-center gap-3 text-xs">
-                  <Link to="/" className="hover:underline">Match Centre</Link>
-                  <Link to="/fixtures" className="hover:underline">Fixtures</Link>
-                  <Link to="/series" className="hover:underline">Series</Link>
-                  <Link to="/standings" className="hover:underline">Points Table</Link>
-                  <Link to="/search" className="hover:underline">Search</Link>
-                  <Link to="/news" className="hover:underline">News</Link>
-                  <Link to="/rankings" className="hover:underline">Rankings</Link>
-                  <Link to="/match/demo" className="hover:underline">Match 1</Link>
-                  <Link to="/match/demo-2" className="hover:underline">Match 2</Link>
-                  <Link to="/pricing" className="hover:underline text-[var(--emerald)] font-semibold">Plans</Link>
-                  {user?.role === 'ADMIN' && (
-                    <Link to="/admin" className="font-semibold text-[var(--gold)]">
-                      Admin
-                    </Link>
-                  )}
-                </div>
+                <span className="hidden lg:inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase px-2 py-0.5 rounded-[3px] border border-[var(--border)] text-[var(--muted)]">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[var(--live)] animate-pulse" />
+                  IPL Simulation
+                </span>
               </div>
 
-              <div className="flex items-center gap-2 sm:gap-3 text-xs">
+              <div className="flex items-center gap-1.5 sm:gap-3 text-xs shrink-0">
+                <div className="hidden sm:block">
+                  <CricketAnimation />
+                </div>
                 <button
                   onClick={toggleTheme}
                   aria-label="Toggle theme"
-                  className="p-2 min-h-[36px] min-w-[36px] flex items-center justify-center border border-[var(--border)] rounded-[4px]"
+                  className="p-2 min-h-[40px] min-w-[40px] flex items-center justify-center border border-[var(--border)] rounded-[4px] hover:bg-[var(--hover-bg)]"
                 >
-                  {theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
+                  {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
                 </button>
                 {user ? (
                   <>
                     <span className="hidden sm:inline text-[var(--muted)]">{user.name}</span>
-                    {user.role === 'ADMIN' && (
-                      <Link to="/admin" className="md:hidden font-semibold text-[var(--gold)]">
-                        Admin
-                      </Link>
-                    )}
-                    <button onClick={logout} className="underline">
+                    <button onClick={logout} className="hidden sm:inline underline">
                       Logout
                     </button>
                   </>
                 ) : (
                   <>
-                    <Link to="/login" className="underline">
+                    <Link to="/login" className="hidden sm:inline underline">
                       Login
                     </Link>
                     <Link
                       to="/signup"
-                      className="px-2.5 py-1.5 bg-[var(--emerald)] text-black font-semibold rounded-[4px] whitespace-nowrap"
+                      className="px-2.5 py-2 min-h-[38px] flex items-center bg-[var(--primary)] text-white font-semibold rounded-[4px] whitespace-nowrap"
                     >
                       Sign Up
                     </Link>
@@ -272,39 +472,48 @@ export function App() {
                 )}
               </div>
             </div>
-          </nav>
+          </header>
 
-          <main className="flex-1 pb-16 md:pb-0">
-            <Suspense fallback={<div className="p-4 text-xs text-[var(--muted)]">Loading...</div>}>
-              <Routes>
-                <Route path="/" element={<MatchCentrePage />} />
-                <Route path="/login" element={<LoginPage onAuth={refreshUser} />} />
-                <Route path="/signup" element={<SignupPage onAuth={refreshUser} />} />
-                <Route path="/pricing" element={<PricingPage isLoggedIn={Boolean(user)} />} />
-                <Route path="/fixtures" element={<FixturesPage />} />
-                <Route path="/series" element={<SeriesListPage />} />
-                <Route path="/series/:id" element={<SeriesDetailPage />} />
-                <Route path="/standings" element={<StandingsPage />} />
-                <Route path="/search" element={<SearchPage />} />
-                <Route path="/news" element={<NewsPage />} />
-                <Route path="/rankings" element={<RankingsPage />} />
-                <Route path="/players/:id" element={<PlayerProfilePage />} />
-                <Route path="/teams/:id" element={<TeamProfilePage />} />
-                <Route path="/match/:id" element={<LiveMatchPage user={user} />} />
-                <Route path="/match/:id/scorecard" element={<ScorecardRoute />} />
-                <Route path="/match/:id/squads" element={<SquadsRoute view="squads" />} />
-                <Route path="/match/:id/staff" element={<SquadsRoute view="staff" />} />
-                <Route path="/match/:id/timeline" element={<TimelineRoute />} />
-                <Route path="/match/:id/compare" element={<CompareRoute />} />
-                <Route path="/match/:id/presentation" element={<PostMatchRoute />} />
-                <Route
-                  path="/admin"
-                  element={user?.role === 'ADMIN' ? <AdminPage /> : <Navigate to="/match/demo" replace />}
-                />
-              </Routes>
-            </Suspense>
-          </main>
+          <div className="flex flex-1 min-h-0">
+            <DesktopSidebar user={user} />
+            <main className="flex-1 min-w-0 pb-16 md:pb-6">
+              <Suspense fallback={<div className="p-4 text-xs text-[var(--muted)]">Loading...</div>}>
+                <Routes>
+                  <Route path="/" element={<MatchCentrePage />} />
+                  <Route path="/login" element={<LoginPage onAuth={refreshUser} />} />
+                  <Route path="/signup" element={<SignupPage onAuth={refreshUser} />} />
+                  <Route path="/pricing" element={<PricingPage isLoggedIn={Boolean(user)} />} />
+                  <Route path="/fixtures" element={<FixturesPage />} />
+                  <Route path="/series" element={<SeriesListPage />} />
+                  <Route path="/series/:id" element={<SeriesDetailPage />} />
+                  <Route path="/standings" element={<StandingsPage />} />
+                  <Route path="/search" element={<SearchPage />} />
+                  <Route path="/news" element={<NewsPage />} />
+                  <Route path="/rankings" element={<RankingsPage />} />
+                  <Route path="/players/:id" element={<PlayerProfilePage />} />
+                  <Route path="/teams/:id" element={<TeamProfilePage />} />
+                  <Route path="/match/:id" element={<LiveMatchPage user={user} />} />
+                  <Route path="/match/:id/scorecard" element={<ScorecardRoute />} />
+                  <Route path="/match/:id/squads" element={<SquadsRoute view="squads" />} />
+                  <Route path="/match/:id/staff" element={<SquadsRoute view="staff" />} />
+                  <Route path="/match/:id/timeline" element={<TimelineRoute />} />
+                  <Route path="/match/:id/compare" element={<CompareRoute />} />
+                  <Route path="/match/:id/presentation" element={<PostMatchRoute />} />
+                  <Route
+                    path="/admin"
+                    element={user?.role === 'ADMIN' ? <AdminPage /> : <Navigate to="/match/demo" replace />}
+                  />
+                </Routes>
+              </Suspense>
+            </main>
+          </div>
 
+          <MobileDrawer
+            open={drawerOpen}
+            onClose={() => setDrawerOpen(false)}
+            user={user}
+            onLogout={logout}
+          />
           <MobileBottomNav />
         </div>
       </BrowserRouter>

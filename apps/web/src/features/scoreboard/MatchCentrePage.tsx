@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { CloudRain, Radio, RefreshCw, Trophy, Users } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 
@@ -69,16 +69,15 @@ interface HomeResponse {
 }
 
 const STATUS_FILTERS = ['ALL', 'LIVE', 'UPCOMING', 'RESULTS'] as const;
-const FORMAT_FILTERS = ['ALL', 'T20', 'T20I', 'ODI', 'TEST', 'WOMEN'] as const;
 
 export function MatchCentrePage() {
   const [statusFilter, setStatusFilter] = useState<(typeof STATUS_FILTERS)[number]>('ALL');
-  const [formatFilter, setFormatFilter] = useState<(typeof FORMAT_FILTERS)[number]>('ALL');
+  const navigate = useNavigate();
 
   const { data, isLoading, isError, error, refetch, isFetching } = useQuery({
     queryKey: ['home'],
     queryFn: () => apiFetch<HomeResponse>('/api/home'),
-    refetchInterval: 4000,
+    refetchInterval: 2500,
   });
 
   if (isLoading) {
@@ -117,11 +116,9 @@ export function MatchCentrePage() {
     );
   }
 
-  const matchesFormat = (fmt: string) => formatFilter === 'ALL' || fmt.toUpperCase() === formatFilter;
-
-  const liveMatches = (data?.liveMatches ?? []).filter((m) => matchesFormat(m.format));
-  const upcomingMatches = (data?.upcomingMatches ?? []).filter((m) => matchesFormat(m.format));
-  const recentResults = (data?.recentResults ?? []).filter((r) => matchesFormat(r.format));
+  const liveMatches = data?.liveMatches ?? [];
+  const upcomingMatches = data?.upcomingMatches ?? [];
+  const recentResults = data?.recentResults ?? [];
   const featuredTeams = data?.featuredTeams ?? [];
 
   const showLive = statusFilter === 'ALL' || statusFilter === 'LIVE';
@@ -174,19 +171,9 @@ export function MatchCentrePage() {
           ))}
         </div>
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
-          {FORMAT_FILTERS.map((f) => (
-            <button
-              key={f}
-              onClick={() => setFormatFilter(f)}
-              className={`px-2.5 py-1 font-score font-bold tracking-wide rounded-[4px] border whitespace-nowrap ${
-                formatFilter === f
-                  ? 'border-[var(--purple)] text-[var(--purple)]'
-                  : 'border-[var(--border)] text-[var(--muted)] hover:text-[var(--text)]'
-              }`}
-            >
-              {f}
-            </button>
-          ))}
+          <span className="px-2.5 py-1 font-score font-bold tracking-wide rounded-[4px] border whitespace-nowrap border-[var(--purple)] text-[var(--purple)]">
+            All Matches
+          </span>
         </div>
       </div>
 
@@ -200,7 +187,7 @@ export function MatchCentrePage() {
 
           {liveMatches.length === 0 ? (
             <div className="border border-[var(--border)] bg-[var(--surface)] p-5 rounded-[4px] text-xs text-[var(--muted)]">
-              No live matches match the selected format filter ({formatFilter}).
+              No live matches available right now.
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -214,7 +201,17 @@ export function MatchCentrePage() {
                 return (
                   <div
                     key={m.id}
-                    className="border border-[var(--border)] hover:border-[var(--emerald)] bg-[var(--surface)] p-5 rounded-[4px] flex flex-col justify-between space-y-4 transition-colors"
+                    role="link"
+                    tabIndex={0}
+                    aria-label={`Open Live Match Centre for ${m.title}`}
+                    onClick={() => navigate(`/match/${m.id}`)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        navigate(`/match/${m.id}`);
+                      }
+                    }}
+                    className="kb-card cursor-pointer focus:outline-none focus:ring-2 focus:ring-[var(--primary)] hover:border-[var(--primary)] p-5 rounded-[4px] flex flex-col justify-between space-y-4 transition-colors"
                   >
                     <div className="space-y-3">
                       <div className="flex items-center justify-between gap-2 text-xs">
@@ -323,13 +320,25 @@ export function MatchCentrePage() {
                     <div className="pt-3 border-t border-[var(--border)] flex flex-wrap items-center justify-between gap-2 text-[11px]">
                       <span className="text-[var(--muted)] truncate">{m.venue}</span>
                       <div className="flex items-center gap-3">
-                        <Link to={`/match/${m.id}/scorecard`} className="text-[var(--muted)] hover:text-[var(--text)]">
+                        <Link
+                          to={`/match/${m.id}/scorecard`}
+                          onClick={(e) => e.stopPropagation()}
+                          className="text-[var(--muted)] hover:text-[var(--text)] hover:underline"
+                        >
                           Scorecard
                         </Link>
-                        <Link to={`/match/${m.id}/squads`} className="text-[var(--muted)] hover:text-[var(--text)]">
+                        <Link
+                          to={`/match/${m.id}/squads`}
+                          onClick={(e) => e.stopPropagation()}
+                          className="text-[var(--muted)] hover:text-[var(--text)] hover:underline"
+                        >
                           Squads
                         </Link>
-                        <Link to={`/match/${m.id}`} className="text-[var(--emerald)] font-semibold hover:underline">
+                        <Link
+                          to={`/match/${m.id}`}
+                          onClick={(e) => e.stopPropagation()}
+                          className="text-[var(--primary)] font-semibold hover:underline"
+                        >
                           Live →
                         </Link>
                       </div>

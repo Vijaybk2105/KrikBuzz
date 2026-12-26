@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { SimulateActionSchema, formatOvers, type Ball } from '@krikbuzz/shared';
+import { SimulateActionSchema, formatOvers, getDeliveryDisplayLabel, type Ball, type ExtraType } from '@krikbuzz/shared';
 import { prisma } from '../db/prisma.js';
 import { AppError } from '../middleware/errorHandler.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
@@ -105,7 +105,13 @@ matchesRouter.get('/:id/balls', async (req, res, next) => {
         cycle: d.innings.game.cycle,
         innings: d.innings.number,
         over: d.over,
-        ball: d.ball,
+        ball: d.isLegal ? d.ball : 0,
+        displayLabel: getDeliveryDisplayLabel({
+          over: d.over,
+          ball: d.ball,
+          isLegal: d.isLegal,
+          extraType: (d.extraType as ExtraType | null) ?? null,
+        }),
         striker: { id: d.strikerId, name: playerMap.get(d.strikerId) ?? 'Batter' },
         nonStriker: { id: d.nonStrikerId, name: playerMap.get(d.nonStrikerId) ?? 'Non-Striker' },
         bowler: { id: d.bowlerId, name: playerMap.get(d.bowlerId) ?? 'Bowler' },

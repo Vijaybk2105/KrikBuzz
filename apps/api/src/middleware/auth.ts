@@ -64,12 +64,12 @@ export const requireAuth: RequestHandler = async (req, _res, next) => {
   }
 };
 
-export function requireRole(role: Role): RequestHandler {
+export function requireRole(...roles: Role[]): RequestHandler {
   return (req, _res, next) => {
     if (!req.user) {
       return next(new AppError(401, 'UNAUTHORIZED', 'Authentication required'));
     }
-    if (req.user.role !== role) {
+    if (!roles.includes(req.user.role)) {
       return next(new AppError(403, 'FORBIDDEN', 'Insufficient permissions'));
     }
     next();

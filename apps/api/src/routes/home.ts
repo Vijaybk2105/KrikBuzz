@@ -110,31 +110,44 @@ homeRouter.get('/', async (_req, res, next) => {
       };
     });
 
-    const recentResults = recentPresentations.map((p) => ({
-      id: p.id,
-      matchId: p.matchId,
-      gameId: p.gameId,
-      format: 'T20' as const,
-      isDemo: true,
-      winnerName: p.winnerName,
-      margin: p.margin,
-      playerOfMatchName: p.playerOfMatchName,
-      summary: p.summary,
-      completedAt: p.createdAt.toISOString(),
-    }));
+    const activeTeamIds = new Set(
+      matches.flatMap((m) => [m.team1Id, m.team2Id].filter((x): x is string => Boolean(x))),
+    );
+    const activeTeamNames = new Set(
+      teams
+        .filter((t) => activeTeamIds.size === 0 || activeTeamIds.has(t.id))
+        .map((t) => t.name),
+    );
 
-    const featuredTeams = teams.map((t) => ({
-      id: t.id,
-      name: t.name,
-      shortName: t.shortName,
-      color: t.color,
-      playerCount: t._count.players,
-      matchId:
-        matches.find((m) => m.team1Id === t.id || m.team2Id === t.id)?.id ?? matches[0]?.id ?? 'demo',
-    }));
+    const recentResults = recentPresentations
+      .filter((p) => activeTeamNames.size === 0 || activeTeamNames.has(p.winnerName))
+      .map((p) => ({
+        id: p.id,
+        matchId: p.matchId,
+        gameId: p.gameId,
+        format: 'T20' as const,
+        isDemo: true,
+        winnerName: p.winnerName,
+        margin: p.margin,
+        playerOfMatchName: p.playerOfMatchName,
+        summary: p.summary,
+        completedAt: p.createdAt.toISOString(),
+      }));
+
+    const featuredTeams = teams
+      .filter((t) => activeTeamIds.size === 0 || activeTeamIds.has(t.id))
+      .map((t) => ({
+        id: t.id,
+        name: t.name,
+        shortName: t.shortName,
+        color: t.color,
+        playerCount: t._count.players,
+        matchId:
+          matches.find((m) => m.team1Id === t.id || m.team2Id === t.id)?.id ?? matches[0]?.id ?? 'demo',
+      }));
 
     res.status(200).json({
-      dataSource: 'DEMO_SIMULATION',
+      dataSource: 'IPL_2025_SIMULATION',
       lastUpdated: new Date().toISOString(),
       liveMatches,
       upcomingMatches: [],

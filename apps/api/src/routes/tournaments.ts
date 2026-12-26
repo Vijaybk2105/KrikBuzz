@@ -24,7 +24,7 @@ tournamentsRouter.get('/tournaments', async (_req, res, next) => {
     }
 
     res.status(200).json({
-      dataSource: 'DEMO_SIMULATION',
+      dataSource: 'IPL_2025_SIMULATION',
       tournaments: Array.from(seen.values()),
     });
   } catch (err) {
@@ -189,7 +189,7 @@ tournamentsRouter.get('/tournaments/:id/standings', async (req, res, next) => {
       .map((row, idx) => ({ position: idx + 1, ...row }));
 
     res.status(200).json({
-      dataSource: 'DEMO_SIMULATION',
+      dataSource: 'IPL_2025_SIMULATION',
       tournament: {
         id: targetSlug,
         name: tournamentMatches[0]!.seriesName,

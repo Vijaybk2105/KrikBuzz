@@ -43,7 +43,7 @@ describe('Phase Three Stage 3: Tournaments & Points Table', () => {
   it('computes points and NRR accurately from completed games', async () => {
     const res = await request(app).get('/api/tournaments/krikbuzz-t20-demo-series/standings');
     expect(res.status).toBe(200);
-    expect(res.body.dataSource).toBe('DEMO_SIMULATION');
+    expect(res.body.dataSource).toBe('IPL_2025_SIMULATION');
     expect(res.body.standings).toHaveLength(2);
     expect(res.body.standings[0].name).toBe('Aurelia Strikers');
     expect(res.body.standings[0].points).toBe(2);

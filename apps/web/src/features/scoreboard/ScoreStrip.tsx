@@ -78,11 +78,11 @@ export function ScoreStrip({
               {battingTeamName ?? 'Batting'} vs {bowlingTeamName ?? 'Bowling'}
             </div>
           )}
-          <div className="flex items-baseline gap-3">
-            <span className="font-score text-4xl font-bold tracking-tight">
+          <div className="flex flex-wrap items-baseline gap-2 sm:gap-3">
+            <span className="font-score text-3xl sm:text-4xl font-bold tracking-tight">
               {score.runs}/{score.wickets}
             </span>
-            <span className="font-score text-xl text-[var(--muted)]">({score.overs} ov)</span>
+            <span className="font-score text-lg sm:text-xl text-[var(--muted)]">({score.overs} ov)</span>
             {score.target !== null && (
               <span className="text-xs font-semibold px-2 py-0.5 border border-[var(--border)] rounded-[4px]">
                 Target {score.target} • Need {Math.max(0, score.target - score.runs)}
@@ -101,7 +101,7 @@ export function ScoreStrip({
               type="button"
               onClick={() => void togglePush()}
               title={pushEnabled ? 'Disable wicket alerts' : 'Enable wicket alerts'}
-              className="p-1.5 border border-[var(--border)] rounded-[4px] mr-1"
+              className="p-2 min-h-[38px] min-w-[38px] flex items-center justify-center border border-[var(--border)] rounded-[4px] mr-1"
             >
               {pushEnabled ? <BellOff size={13} /> : <Bell size={13} />}
             </button>

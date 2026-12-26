@@ -83,7 +83,7 @@ enhancementsRouter.get('/:id/squads', async (req, res, next) => {
         coachingStaff: { orderBy: { role: 'asc' } },
       },
     });
-    res.status(200).json({ teams, isFictionalDemo: true });
+    res.status(200).json({ teams, isFictionalDemo: false, isSimulation: true, season: 'IPL 2025' });
   } catch (err) {
     next(err);
   }
@@ -92,8 +92,23 @@ enhancementsRouter.get('/:id/squads', async (req, res, next) => {
 enhancementsRouter.get('/:id/presentation', async (req, res, next) => {
   try {
     const matchId = String(req.params.id);
+    const match = await prisma.match.findUnique({
+      where: { id: matchId },
+      select: { team1Id: true, team2Id: true },
+    });
+    if (!match) {
+      throw new AppError(404, 'MATCH_NOT_FOUND', 'Match not found');
+    }
+    const validTeamIds = [match.team1Id, match.team2Id].filter((id): id is string => Boolean(id));
     const presentation = await prisma.postMatchPresentation.findFirst({
-      where: { matchId },
+      where: {
+        matchId,
+        ...(validTeamIds.length === 2
+          ? {
+              OR: [{ winnerTeamId: { in: validTeamIds } }, { winnerTeamId: null }],
+            }
+          : {}),
+      },
       orderBy: { createdAt: 'desc' },
     });
     res.status(200).json({ presentation: presentation ?? null });
