@@ -5,6 +5,7 @@ build/
 .env.local
 .env.*.local
 *.log
+*.tsbuildinfo
 coverage/
 playwright-report/
 test-results/

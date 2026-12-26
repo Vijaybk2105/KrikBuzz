@@ -3,10 +3,12 @@ services:
     name: krikbuzz-api
     runtime: node
     plan: free
-    buildCommand: npm ci && npm run build --workspace=packages/shared && npm run prisma:generate --workspace=apps/api && npm run build --workspace=apps/api
+    buildCommand: npm ci --include=dev && npm run build --workspace=packages/shared && npm run prisma:generate --workspace=apps/api && npm run build --workspace=apps/api
     startCommand: node apps/api/dist/index.js
     healthCheckPath: /api/health/live
     envVars:
+      - key: NODE_VERSION
+        value: 22
       - key: NODE_ENV
         value: production
       - key: PORT
