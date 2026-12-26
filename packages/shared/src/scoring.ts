@@ -121,6 +121,9 @@ export function isAllowedDismissal(
   extraType: ExtraType | null,
   isFreeHit: boolean,
 ): boolean {
+  if (dismissalType === 'RETIRED_OUT') {
+    return true;
+  }
   if (extraType === 'NB' || isFreeHit) {
     return dismissalType === 'RUN_OUT';
   }
@@ -128,6 +131,74 @@ export function isAllowedDismissal(
     return dismissalType === 'STUMPED' || dismissalType === 'RUN_OUT' || dismissalType === 'HIT_WICKET';
   }
   return true;
+}
+
+export function isBowlerWicket(dismissalType: DismissalType): boolean {
+  return dismissalType !== 'RUN_OUT' && dismissalType !== 'RETIRED_OUT';
+}
+
+export function formatDismissalText(params: {
+  dismissalType: DismissalType | string;
+  bowlerName?: string | null;
+  fielderName?: string | null;
+  assistFielderName?: string | null;
+  bowlerId?: string | null;
+  fielderId?: string | null;
+}): string {
+  const bowler = params.bowlerName?.trim() || null;
+  const fielder = params.fielderName?.trim() || null;
+  const assist = params.assistFielderName?.trim() || null;
+  const isCaughtAndBowled =
+    params.dismissalType === 'CAUGHT_AND_BOWLED' ||
+    (params.dismissalType === 'CAUGHT' &&
+      Boolean(
+        (params.bowlerId && params.fielderId && params.bowlerId === params.fielderId) ||
+          (bowler && fielder && bowler.toLowerCase() === fielder.toLowerCase()),
+      ));
+
+  switch (params.dismissalType) {
+    case 'BOWLED':
+      return bowler ? `b ${bowler}` : 'bowled';
+    case 'CAUGHT_AND_BOWLED':
+      return bowler ? `c & b ${bowler}` : 'c & b';
+    case 'CAUGHT':
+      if (isCaughtAndBowled) return bowler ? `c & b ${bowler}` : 'c & b';
+      if (fielder && bowler) return `c ${fielder} b ${bowler}`;
+      if (bowler) return `c b ${bowler}`;
+      if (fielder) return `c ${fielder}`;
+      return 'caught';
+    case 'LBW':
+      return bowler ? `lbw b ${bowler}` : 'lbw';
+    case 'RUN_OUT':
+      if (fielder && assist) return `run out (${fielder} / ${assist})`;
+      if (fielder) return `run out (${fielder})`;
+      return 'run out';
+    case 'STUMPED':
+      if (fielder && bowler) return `st ${fielder} b ${bowler}`;
+      if (bowler) return `st b ${bowler}`;
+      if (fielder) return `st ${fielder}`;
+      return 'stumped';
+    case 'HIT_WICKET':
+      return bowler ? `hit wicket b ${bowler}` : 'hit wicket';
+    case 'RETIRED_OUT':
+      return 'retired out';
+    default:
+      return params.dismissalType;
+  }
+}
+
+export function formatDismissalLine(params: {
+  playerOutName?: string | null;
+  dismissalType: DismissalType | string;
+  bowlerName?: string | null;
+  fielderName?: string | null;
+  assistFielderName?: string | null;
+  bowlerId?: string | null;
+  fielderId?: string | null;
+}): string {
+  const method = formatDismissalText(params);
+  const outName = params.playerOutName?.trim();
+  return outName ? `${outName} ${method}` : method;
 }
 
 export function applyDelivery(prev: InningsState, input: DeliveryInput): InningsState {
@@ -258,9 +329,18 @@ export function applyDelivery(prev: InningsState, input: DeliveryInput): Innings
     state.wickets += 1;
     const outBatter = state.batters[input.dismissedPlayerId]!;
     outBatter.isOut = true;
-    outBatter.dismissalText = input.dismissalType;
+    const fielderName = input.fielderId
+      ? state.batters[input.fielderId]?.name ?? state.bowlers[input.fielderId]?.name ?? null
+      : null;
+    outBatter.dismissalText = formatDismissalText({
+      dismissalType: input.dismissalType,
+      bowlerName: bowler.name,
+      fielderName,
+      bowlerId: bowler.id,
+      fielderId: input.fielderId,
+    });
 
-    if (input.dismissalType !== 'RUN_OUT') {
+    if (isBowlerWicket(input.dismissalType)) {
       bowler.wickets += 1;
     }
 
@@ -271,7 +351,7 @@ export function applyDelivery(prev: InningsState, input: DeliveryInput): Innings
       }
       state.nextBatterIndex += 1;
 
-      if (input.dismissalType === 'CAUGHT') {
+      if (input.dismissalType === 'CAUGHT' || input.dismissalType === 'CAUGHT_AND_BOWLED') {
         // Caught: new batter takes strike (unless over has ended, handled below)
         if (input.dismissedPlayerId === state.strikerId) {
           state.strikerId = nextId;

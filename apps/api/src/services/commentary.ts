@@ -1,4 +1,4 @@
-import type { DeliveryDescriptors, DismissalType, ExtraType } from '@krikbuzz/shared';
+import { formatDismissalLine, type DeliveryDescriptors, type DismissalType, type ExtraType } from '@krikbuzz/shared';
 
 const RECENT_RING_SIZE = 12;
 const recentIndices: number[] = [];
@@ -36,19 +36,29 @@ export function generateTemplateCommentary(f: CommentaryFacts): string {
   const { bowlerName, strikerName, descriptors, seq } = f;
 
   if (f.isWicket && f.dismissalType && f.dismissedPlayerName) {
+    const summary = formatDismissalLine({
+      playerOutName: f.dismissedPlayerName,
+      dismissalType: f.dismissalType,
+      bowlerName,
+      fielderName: f.fielderName,
+    });
     switch (f.dismissalType) {
+      case 'CAUGHT_AND_BOWLED':
+        return `${bowlerName} to ${strikerName}, OUT! Caught and bowled! ${summary}.`;
       case 'CAUGHT':
-        return `${bowlerName} to ${strikerName}, OUT! Caught by ${f.fielderName ?? 'the fielder'} at ${descriptors.region}! ${f.dismissedPlayerName} departs.`;
+        return `${bowlerName} to ${strikerName}, OUT! Caught by ${f.fielderName ?? 'the fielder'} at ${descriptors.region}! ${summary}.`;
       case 'BOWLED':
-        return `${bowlerName} to ${strikerName}, BOWLED! ${descriptors.length} delivery ${descriptors.line} crashes into the stumps. ${f.dismissedPlayerName} has to go.`;
+        return `${bowlerName} to ${strikerName}, BOWLED! ${descriptors.length} delivery ${descriptors.line} crashes into the stumps. ${summary}.`;
       case 'LBW':
-        return `${bowlerName} to ${strikerName}, OUT! LBW! ${descriptors.length} ball ${descriptors.line} traps ${f.dismissedPlayerName} in front.`;
+        return `${bowlerName} to ${strikerName}, OUT! LBW! ${descriptors.length} ball ${descriptors.line} traps the batter in front. ${summary}.`;
       case 'RUN_OUT':
-        return `${bowlerName} to ${strikerName}, RUN OUT! Direct work by ${f.fielderName ?? 'the fielder'}—${f.dismissedPlayerName} is short of the crease.`;
+        return `${bowlerName} to ${strikerName}, RUN OUT! Direct work by ${f.fielderName ?? 'the fielder'}. ${summary}.`;
       case 'STUMPED':
-        return `${bowlerName} to ${strikerName}, STUMPED! ${f.fielderName ?? 'The keeper'} whips the bails off in a flash. ${f.dismissedPlayerName} is out.`;
+        return `${bowlerName} to ${strikerName}, STUMPED! ${f.fielderName ?? 'The keeper'} whips the bails off in a flash. ${summary}.`;
       case 'HIT_WICKET':
-        return `${bowlerName} to ${strikerName}, HIT WICKET! ${f.dismissedPlayerName} steps back onto the stumps.`;
+        return `${bowlerName} to ${strikerName}, HIT WICKET! Steps back onto the stumps. ${summary}.`;
+      case 'RETIRED_OUT':
+        return `${bowlerName} to ${strikerName}, ${summary}.`;
     }
   }
 

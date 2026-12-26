@@ -33,7 +33,13 @@ interface InningsScorecard {
   extras: { wides: number; noBalls: number; byes: number; legByes: number; total: number };
   batters: BatterRow[];
   bowlers: BowlerRow[];
-  fallOfWickets: Array<{ wicketNumber: number; runs: number; overs: string }>;
+  fallOfWickets: Array<{
+    wicketNumber: number;
+    runs: number;
+    overs: string;
+    playerOutName?: string | null;
+    dismissalText?: string | null;
+  }>;
 }
 
 export function ScorecardPage({ matchId }: { matchId: string }) {
@@ -201,6 +207,22 @@ export function ScorecardPage({ matchId }: { matchId: string }) {
               </tbody>
             </table>
           </div>
+
+          {inn.fallOfWickets.length > 0 && (
+            <div className="px-4 py-3 border-t border-[var(--border)] text-xs space-y-1">
+              <div className="font-score font-bold uppercase text-[var(--muted)]">Fall of Wickets</div>
+              <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px]">
+                {inn.fallOfWickets.map((fow) => (
+                  <span key={`${fow.wicketNumber}-${fow.overs}`}>
+                    <strong>
+                      {fow.wicketNumber}-{fow.runs}
+                    </strong>{' '}
+                    ({fow.dismissalText ?? fow.playerOutName ?? 'Wicket'}, {fow.overs} ov)
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       ))}
     </div>

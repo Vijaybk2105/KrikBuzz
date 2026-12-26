@@ -12,6 +12,7 @@ interface TimelineEvent {
   extraType?: string | null;
   displayLabel?: string;
   eventType: string;
+  dismissalText?: string | null;
   score: string;
   playerName: string;
   description: string;
@@ -145,6 +146,9 @@ export function TimelinePage({ matchId }: { matchId: string }) {
                   </span>
                   <span className="font-score font-bold text-[var(--muted)]">{ev.score}</span>
                 </div>
+                {ev.dismissalText && (
+                  <div className="font-semibold text-[var(--red)] mb-0.5">{ev.dismissalText}</div>
+                )}
                 <p>{ev.description}</p>
               </div>
             ))}

@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { formatOvers, getDeliveryDisplayLabel, type ExtraType, type InningsState } from '@krikbuzz/shared';
+import { formatDismissalLine, formatOvers, getDeliveryDisplayLabel, isBowlerWicket, type DismissalType, type ExtraType, type InningsState } from '@krikbuzz/shared';
 import { prisma } from '../db/prisma.js';
 import { AppError } from '../middleware/errorHandler.js';
 import { aiService } from '../services/ai.js';
@@ -62,6 +62,18 @@ timelineRouter.get('/:id/timeline', async (req, res, next) => {
           extraType: (d.extraType as ExtraType | null) ?? null,
         }),
         eventType,
+        dismissalText:
+          d.isWicket && d.dismissalType
+            ? formatDismissalLine({
+                playerOutName: d.dismissedPlayerId ? playerMap.get(d.dismissedPlayerId) ?? null : null,
+                dismissalType: d.dismissalType,
+                bowlerName: playerMap.get(d.bowlerId) ?? null,
+                fielderName: d.fielderId ? playerMap.get(d.fielderId) ?? null : null,
+                bowlerId: d.bowlerId,
+                fielderId: d.fielderId,
+              })
+            : null,
+        isBowlerWicket: d.isWicket && d.dismissalType ? isBowlerWicket(d.dismissalType as DismissalType) : null,
         score: `${s.runs}/${s.wickets} (${formatOvers(s.legalBalls)})`,
         playerName: playerMap.get(d.strikerId) ?? 'Batter',
         bowlerName: playerMap.get(d.bowlerId) ?? 'Bowler',

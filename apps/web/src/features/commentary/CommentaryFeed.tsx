@@ -1,4 +1,4 @@
-import type { Ball } from '@krikbuzz/shared';
+import { formatDismissalLine, type Ball } from '@krikbuzz/shared';
 
 function getBallBadge(b: Ball): { text: string; isIllegal: boolean } {
   const isIllegal = !b.isLegal || b.extraType === 'WD' || b.extraType === 'NB';
@@ -8,6 +8,19 @@ function getBallBadge(b: Ball): { text: string; isIllegal: boolean } {
     return { text: b.displayLabel ?? 'EXTRA', isIllegal: true };
   }
   return { text: b.displayLabel ?? `${b.over}.${b.ball}`, isIllegal: false };
+}
+
+function getWicketDescription(b: Ball): string | null {
+  if (!b.wicket) return null;
+  if (b.wicket.description) return b.wicket.description;
+  return formatDismissalLine({
+    playerOutName: b.wicket.playerOut.name,
+    dismissalType: b.wicket.type,
+    bowlerName: b.bowler.name,
+    fielderName: b.wicket.fielder?.name ?? null,
+    bowlerId: b.bowler.id,
+    fielderId: b.wicket.fielder?.id ?? null,
+  });
 }
 
 export function CommentaryFeed({ balls }: { balls: Ball[] }) {
@@ -25,6 +38,7 @@ export function CommentaryFeed({ balls }: { balls: Ball[] }) {
         const isSix = b.batterRuns === 6 && !b.extraType;
         const isFour = b.batterRuns === 4 && !b.extraType;
         const badge = getBallBadge(b);
+        const wicketDesc = getWicketDescription(b);
 
         const borderClass = isWicket
           ? 'border-l-4 border-l-[var(--red)]'
@@ -67,6 +81,11 @@ export function CommentaryFeed({ balls }: { balls: Ball[] }) {
                 </span>
               )}
             </div>
+            {wicketDesc && (
+              <div className="text-xs font-semibold text-[var(--red)] mb-0.5">
+                {wicketDesc}
+              </div>
+            )}
             <p className="leading-snug">{b.commentary}</p>
           </div>
         );

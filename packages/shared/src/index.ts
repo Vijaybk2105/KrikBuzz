@@ -49,10 +49,12 @@ export type ExtraType = z.infer<typeof ExtraTypeSchema>;
 export const DismissalTypeSchema = z.enum([
   'BOWLED',
   'CAUGHT',
+  'CAUGHT_AND_BOWLED',
   'LBW',
   'RUN_OUT',
   'STUMPED',
   'HIT_WICKET',
+  'RETIRED_OUT',
 ]);
 export type DismissalType = z.infer<typeof DismissalTypeSchema>;
 
@@ -66,6 +68,9 @@ export const WicketInfoSchema = z.object({
   type: DismissalTypeSchema,
   playerOut: PlayerRefSchema,
   fielder: PlayerRefSchema.nullable(),
+  assistFielder: PlayerRefSchema.nullable().optional(),
+  isBowlerWicket: z.boolean().optional(),
+  description: z.string().optional(),
 });
 export type WicketInfo = z.infer<typeof WicketInfoSchema>;
 

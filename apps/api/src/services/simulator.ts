@@ -2,10 +2,12 @@ import crypto from 'node:crypto';
 import {
   applyDelivery,
   createSeededRng,
+  formatDismissalLine,
   formatOvers,
   generateNextDelivery,
   getBallInOver,
   getDeliveryDisplayLabel,
+  isBowlerWicket,
   isLegalDelivery,
   type Ball,
   type InningsState,
@@ -582,6 +584,15 @@ export class MatchSimulator {
               type: input.dismissalType,
               playerOut: { id: input.dismissedPlayerId, name: dismissedName ?? 'Batter' },
               fielder: input.fielderId ? { id: input.fielderId, name: fielderName ?? 'Fielder' } : null,
+              isBowlerWicket: isBowlerWicket(input.dismissalType),
+              description: formatDismissalLine({
+                playerOutName: dismissedName ?? 'Batter',
+                dismissalType: input.dismissalType,
+                bowlerName,
+                fielderName,
+                bowlerId: prevState.bowlerId,
+                fielderId: input.fielderId,
+              }),
             }
           : null,
         commentary,

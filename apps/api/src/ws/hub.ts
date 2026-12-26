@@ -1,6 +1,6 @@
 import type { Server as HttpServer } from 'node:http';
 import { WebSocketServer, WebSocket } from 'ws';
-import { formatOvers, type Ball } from '@krikbuzz/shared';
+import { formatDismissalLine, formatOvers, isBowlerWicket, type Ball, type DismissalType } from '@krikbuzz/shared';
 import { env } from '../config/env.js';
 import { logger } from '../config/logger.js';
 import { prisma } from '../db/prisma.js';
@@ -63,6 +63,15 @@ export function attachWebSocketHub(server: HttpServer) {
                   type: d.dismissalType as NonNullable<Ball['wicket']>['type'],
                   playerOut: { id: d.dismissedPlayerId, name: playerMap.get(d.dismissedPlayerId) ?? 'Batter' },
                   fielder: d.fielderId ? { id: d.fielderId, name: playerMap.get(d.fielderId) ?? 'Fielder' } : null,
+                  isBowlerWicket: isBowlerWicket(d.dismissalType as DismissalType),
+                  description: formatDismissalLine({
+                    playerOutName: playerMap.get(d.dismissedPlayerId) ?? 'Batter',
+                    dismissalType: d.dismissalType,
+                    bowlerName: playerMap.get(d.bowlerId) ?? null,
+                    fielderName: d.fielderId ? playerMap.get(d.fielderId) ?? null : null,
+                    bowlerId: d.bowlerId,
+                    fielderId: d.fielderId,
+                  }),
                 }
               : null,
             commentary: d.commentary,
@@ -298,6 +307,15 @@ export function attachWebSocketHub(server: HttpServer) {
                   type: d.dismissalType as NonNullable<Ball['wicket']>['type'],
                   playerOut: { id: d.dismissedPlayerId, name: playerMap.get(d.dismissedPlayerId) ?? 'Batter' },
                   fielder: d.fielderId ? { id: d.fielderId, name: playerMap.get(d.fielderId) ?? 'Fielder' } : null,
+                  isBowlerWicket: isBowlerWicket(d.dismissalType as DismissalType),
+                  description: formatDismissalLine({
+                    playerOutName: playerMap.get(d.dismissedPlayerId) ?? 'Batter',
+                    dismissalType: d.dismissalType,
+                    bowlerName: playerMap.get(d.bowlerId) ?? null,
+                    fielderName: d.fielderId ? playerMap.get(d.fielderId) ?? null : null,
+                    bowlerId: d.bowlerId,
+                    fielderId: d.fielderId,
+                  }),
                 }
               : null,
             commentary: d.commentary,

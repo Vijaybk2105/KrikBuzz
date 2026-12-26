@@ -106,7 +106,8 @@ export function useMatchStream(matchId: string) {
                 let subtitle = '';
                 if (ball.wicket) {
                   type = 'WICKET';
-                  subtitle = `${ball.wicket.playerOut.name} (${ball.wicket.type}) • ${ball.score.runs}/${ball.score.wickets}`;
+                  const desc = ball.wicket.description ?? `${ball.wicket.playerOut.name} (${ball.wicket.type})`;
+                  subtitle = `${desc} • ${ball.score.runs}/${ball.score.wickets}`;
                 } else if (ball.batterRuns === 6 && !ball.extraType) {
                   type = 'SIX';
                   subtitle = `${ball.striker.name} • ${ball.score.runs}/${ball.score.wickets}`;

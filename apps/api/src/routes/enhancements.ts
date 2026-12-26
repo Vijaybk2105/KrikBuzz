@@ -1,6 +1,14 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { calculateRevisedDlsTarget, formatOvers, type InningsState } from '@krikbuzz/shared';
+import {
+  calculateRevisedDlsTarget,
+  formatDismissalLine,
+  formatDismissalText,
+  formatOvers,
+  isBowlerWicket,
+  type DismissalType,
+  type InningsState,
+} from '@krikbuzz/shared';
 import { prisma } from '../db/prisma.js';
 import { AppError } from '../middleware/errorHandler.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
@@ -28,20 +36,65 @@ enhancementsRouter.get('/:id/scorecard', async (req, res, next) => {
       },
     });
 
+    const players = await prisma.player.findMany({ select: { id: true, name: true } });
+    const playerMap = new Map(players.map((p) => [p.id, p.name]));
+
     const scorecard = inningsList.map((inn) => {
       const last = inn.deliveries[inn.deliveries.length - 1];
       const state = last ? (last.stateAfter as unknown as InningsState) : null;
+      const dismissalByPlayer = new Map<string, string>();
       const fallOfWickets = inn.deliveries
         .filter((d) => d.isWicket)
         .map((d) => {
           const s = d.stateAfter as unknown as InningsState;
+          const playerOutName = d.dismissedPlayerId ? playerMap.get(d.dismissedPlayerId) ?? null : null;
+          const bowlerName = playerMap.get(d.bowlerId) ?? null;
+          const fielderName = d.fielderId ? playerMap.get(d.fielderId) ?? null : null;
+          const dismissalMethod = d.dismissalType
+            ? formatDismissalText({
+                dismissalType: d.dismissalType,
+                bowlerName,
+                fielderName,
+                bowlerId: d.bowlerId,
+                fielderId: d.fielderId,
+              })
+            : null;
+          if (d.dismissedPlayerId && dismissalMethod) {
+            dismissalByPlayer.set(d.dismissedPlayerId, dismissalMethod);
+          }
+          const dismissalLine = d.dismissalType
+            ? formatDismissalLine({
+                playerOutName,
+                dismissalType: d.dismissalType,
+                bowlerName,
+                fielderName,
+                bowlerId: d.bowlerId,
+                fielderId: d.fielderId,
+              })
+            : null;
           return {
             wicketNumber: s.wickets,
             runs: s.runs,
             overs: formatOvers(s.legalBalls),
             playerOutId: d.dismissedPlayerId,
+            playerOutName,
+            dismissalType: d.dismissalType,
+            dismissalText: dismissalLine,
+            isBowlerWicket: d.dismissalType ? isBowlerWicket(d.dismissalType as DismissalType) : true,
           };
         });
+
+      const batters = state
+        ? Object.values(state.batters).map((b) => {
+            const enriched = dismissalByPlayer.get(b.id);
+            const rawText = b.dismissalText;
+            const looksRawEnum = Boolean(rawText && /^[A-Z_]+$/.test(rawText));
+            return {
+              ...b,
+              dismissalText: b.isOut ? (enriched ?? (looksRawEnum ? formatDismissalText({ dismissalType: rawText! }) : rawText)) : null,
+            };
+          })
+        : [];
 
       return {
         number: inn.number,
@@ -55,7 +108,7 @@ enhancementsRouter.get('/:id/scorecard', async (req, res, next) => {
         strikerId: state?.strikerId ?? null,
         nonStrikerId: state?.nonStrikerId ?? null,
         bowlerId: state?.bowlerId ?? null,
-        batters: state ? Object.values(state.batters) : [],
+        batters,
         bowlers: state ? Object.values(state.bowlers) : [],
         fallOfWickets,
       };
