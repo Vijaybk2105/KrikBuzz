@@ -25,6 +25,7 @@ import { apiFetch, fetchMe, setToken } from './lib/api';
 import { useMatchStream } from './hooks/useMatchStream';
 import { LoginPage, SignupPage } from './features/auth/AuthPages';
 import { ScoreStrip } from './features/scoreboard/ScoreStrip';
+import { LiveMiniScorecard } from './features/scoreboard/LiveMiniScorecard';
 import { CommentaryFeed } from './features/commentary/CommentaryFeed';
 import { PredictorPanel } from './features/predictor/PredictorPanel';
 import { ChatPanel } from './features/chat/ChatPanel';
@@ -136,6 +137,7 @@ function LiveMatchPage({ user }: { user: UserPublic | null }) {
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
           <div className={`lg:col-span-7 space-y-4 ${mobileTab !== 'commentary' ? 'hidden lg:block' : ''}`}>
+            <LiveMiniScorecard matchId={id} latestBall={latestBall} />
             <CommentaryFeed balls={balls} />
           </div>
 

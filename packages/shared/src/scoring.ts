@@ -67,6 +67,16 @@ export function formatOvers(legalBalls: number): string {
   return `${completed}.${balls}`;
 }
 
+export function computeStrikeRate(runs: number, balls: number): number | null {
+  if (balls <= 0) return null;
+  return (runs * 100) / balls;
+}
+
+export function computeEconomyRate(runsConceded: number, legalBalls: number): number | null {
+  if (legalBalls <= 0) return null;
+  return (runsConceded * 6) / legalBalls;
+}
+
 export function computeCRR(runs: number, legalBalls: number): number | null {
   if (legalBalls <= 0) return null;
   return (runs * 6) / legalBalls;
